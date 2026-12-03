@@ -31,7 +31,7 @@ dependencies = [
     # `main` commit and built from source (Rust and maturin are needed). A
     # direct-URL dependency cannot be published to PyPI, so this branch is not
     # releasable until carve-lang 0.2 is; the range comes back then.
-    "carve-lang @ git+https://github.com/markup-carve/carve-py@4ed69884a23ab673d6dfaa736e170c3fa1520c06",
+    "carve-lang @ git+https://github.com/markup-carve/carve-py@2da4732480dc12aaed5d49e7d5a26a0d640373fb",
 ]
 
 [project.optional-dependencies]
