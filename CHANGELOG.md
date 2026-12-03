@@ -21,7 +21,7 @@ own.
   such as its `symbol` apply again (#50, #51, #52, #53, #54).
 - New `heading_shift` setting (0 to 5) moves every heading down. It replaces the
   `heading-level-shift` extension, which Carve 0.2 removed; listing that name is a
-  configuration error (#59).
+  configuration error (#59, #63).
 - Include warnings name the cause (`include-not-found`, `include-outside-root`,
   ...) instead of one `include-unresolved`. Lint warnings for included files
   drop the "(included at ...)" suffix; without `includes`, lint reports each
