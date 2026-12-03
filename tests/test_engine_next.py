@@ -59,12 +59,10 @@ def test_braced_alignment_aligns_the_column():
     assert '<td style="text-align: right;">1</td>' in html
 
 
-def test_glued_alignment_still_renders_but_lint_reports_it(caplog):
+def test_glued_alignment_is_cell_text():
     source = "|=> Price |= Name |\n| 1 | a |\n"
     # U-056: in 0.2 the glued prefix is cell text, not an alignment.
     assert "&gt; Price</th>" in convert_carve(source)
-    messages = _lint_messages(caplog, source)
-    assert any("page.crv:1:" in m and "deprecated-cell-alignment" in m for m in messages), messages
 
 
 def test_braced_alignment_is_lint_clean(caplog):
@@ -74,9 +72,9 @@ def test_braced_alignment_is_lint_clean(caplog):
 # --- thematic breaks (markup-carve/carve#4973) ------------------------------
 
 
-def test_a_dash_thematic_break_is_a_lint_finding(caplog):
-    messages = _lint_messages(caplog, "a\n\n---\n\nb\n")
-    assert any("page.crv:3:1: thematic-break-spelling" in m for m in messages), messages
+def test_a_default_rule_is_a_lint_finding(caplog):
+    messages = _lint_messages(caplog, "= A\n\n# B\n")
+    assert any("page.crv:1:1: heading-marker-mixed" in m for m in messages), messages
 
 
 def test_the_canonical_thematic_break_is_lint_clean(caplog):

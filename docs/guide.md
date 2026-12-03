@@ -59,6 +59,7 @@ This homepage is written in *Carve* (note: `*bold*` is strong,
 |--------------|---------------------|--------------------------|-------------|
 | `extensions` | list of names or `{name: options}` | `["heading_permalinks"]` | Carve 0.2 standard extensions enabled for every Carve page, each with its standard renderer and optionally with its options. A 0.1 name is read as its 0.2 counterpart. Set to `[]` to use the core renderer only. See [Extensions](#extensions). |
 | `raw_html`   | bool                | `false`                  | Emit `=html` blocks and spans verbatim. Carve 0.2 escapes them by default; turn it on only when the site's own authors write every page. |
+| `heading_shift` | `0` to `5`       | `0`                      | Move every heading down by this many levels, for a theme that writes the page's `<h1>` itself. Replaces the 0.1 `heading-level-shift` extension. |
 | `lint`       | bool                | `false`                  | Report lint findings on Carve pages as build warnings, so `mkdocs build --strict` fails on them. See [Lint](#lint). |
 | `emoji`      | `none` \| `unicode` \| `twemoji` | `none` | Resolve `:smile:` and friends through the emoji database your Markdown pages already use. See [Symbols and emoji](#symbols-and-emoji). |
 | `symbols`    | mapping, or a path  | *(none)*                 | Your own `:name:` symbols, written inline or kept in a JSON file whose path is given here. **Values are emitted raw** - see the warning below. |
@@ -104,7 +105,6 @@ The names this plugin also accepts from 0.1 map to them, in either spelling
 | `tab-normalize` | `carve.tabNormalize` |
 | `heading-permalinks` | `carve.headingPermalinks` |
 | `heading-numbers` | `carve.headingNumbers` |
-| `heading-level-shift` | `carve.headingLevelShift` |
 | `heading-reference` | `carve.headingReference` |
 | `table-of-contents` | `carve.toc` (a table at the top of the page) |
 | `toc` | `carve.tocPlacement` (a table where a `::: toc` block stands) |
