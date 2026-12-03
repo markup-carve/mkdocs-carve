@@ -13,7 +13,11 @@ from types import SimpleNamespace
 import pytest
 from mkdocs.config.base import ValidationError
 
-from mkdocs_carve.plugin import CarvePlugin, split_extensions
+from mkdocs_carve.plugin import (
+    CarvePlugin,
+    convert_carve_with_includes,
+    split_extensions,
+)
 
 UNATTACHED = "para\n\n{#id .cls}\n"
 
@@ -318,7 +322,6 @@ def test_lint_receives_the_engine_extensions(monkeypatch):
     [
         ("heading_permalinks", "# Hi\n", 'class="permalink"'),
         ("heading-numbers", "# Hi\n", '<span class="section-number">1</span>'),
-        ("heading_level_shift", "# Hi\n", "<h2>Hi</h2>"),
         ("table_of_contents", "# Hi\n", '<nav class="toc"'),
         ("external_links", "[x](https://example.org)\n", 'target="_blank"'),
         ("autolink", "See https://example.org\n", '<a href="https://example.org">'),
@@ -329,6 +332,33 @@ def test_lint_receives_the_engine_extensions(monkeypatch):
 def test_each_navigation_extension_reaches_the_engine(name, source, visible):
     out = _render(_plugin(extensions=[name]), source)
     assert visible in out
+
+
+@pytest.mark.parametrize(
+    "name", ["heading-level-shift", "heading_level_shift", "carve.headingLevelShift"]
+)
+def test_the_removed_heading_extension_names_its_setting(name):
+    with pytest.raises(ValidationError, match="heading_shift: 1"):
+        _plugin(extensions=[name])
+
+
+def test_heading_shift_moves_every_heading():
+    assert "<h2>A</h2>" in _render(_plugin(extensions=[], heading_shift=1), "= A\n")
+    assert "<h1>A</h1>" in _render(_plugin(extensions=[]), "= A\n")
+
+
+def test_heading_shift_reaches_a_page_with_includes(tmp_path):
+    (tmp_path / "frag.crv").write_text("= B\n", encoding="utf-8")
+    out = convert_carve_with_includes(
+        "{{ frag.crv }}\n", str(tmp_path), "page.crv", heading_shift=1
+    )["output"]
+    assert "<h2>B</h2>" in out
+
+
+@pytest.mark.parametrize("value", [-1, 6, "two"])
+def test_heading_shift_refuses_other_values(value):
+    errors, _ = CarvePlugin().load_config({"heading_shift": value})
+    assert errors
 
 
 def test_the_0_1_toc_name_places_the_table_where_the_block_stands():
