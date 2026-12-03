@@ -377,6 +377,10 @@ class CarvePlugin(BasePlugin):
         have contributed a value - which matters because the engine emits
         these values RAW.
         """
+        shift = self.config["heading_shift"]
+        # `Choice` compares with `==`, so `true` and `1.0` pass as 1.
+        if type(shift) is not int:
+            raise ValidationError(f"heading_shift: {shift!r}: expected a number from 0 to 5")
         extra = self._read_symbols(self.config.get("symbols"), config)
         index, options = self._site_emoji_index(config)
         try:
