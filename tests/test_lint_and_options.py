@@ -361,6 +361,12 @@ def test_heading_shift_refuses_other_values(value):
     assert errors
 
 
+@pytest.mark.parametrize("value", [True, 1.0])
+def test_heading_shift_refuses_a_value_equal_to_a_number(value):
+    with pytest.raises(ValidationError, match="heading_shift"):
+        _plugin(heading_shift=value)
+
+
 def test_the_0_1_toc_name_places_the_table_where_the_block_stands():
     out = _render(_plugin(extensions=["toc"]), "# A\n\n::: toc\n:::\n\n## B\n")
     assert re.search(r'<h1>A</h1>\s*<nav class="toc"', out)
