@@ -8,13 +8,12 @@ own.
 
 ## Unreleased
 
-## 0.2.0 - 2026-11-27
+## 0.2.0 - 2026-12-04
 
 ### Changed
 
-- Port to Carve 0.2: pages render and lint through the carve-py `next2` Carve
-  0.2 binding, pinned by commit. Page HTML follows 0.2 (see the spec's
-  `UPGRADING.md`).
+- Port to Carve 0.2: pages render and lint through the carve-lang 0.2
+  binding. Page HTML follows 0.2 (see the spec's `UPGRADING.md`) (#46, #47).
 - Raw HTML is escaped by default. The new `raw_html` setting emits it verbatim.
 - `extensions` takes the 0.2 standard extension names (`carve.details`,
   `carve.mathBlock`, `carve.toc`, ...) and maps the 0.1 names to them:
@@ -22,6 +21,9 @@ own.
   `toc` is the `::: toc` placement. Extensions reach the page render, included
   pages and lint. `heading_permalinks` stays the default, and extension options
   such as its `symbol` apply again (#50, #51, #52, #53, #54).
+- New `heading_shift` setting (0 to 5) moves every heading down. It replaces the
+  `heading-level-shift` extension, which Carve 0.2 removed; listing that name is a
+  configuration error (#59).
 - Include warnings name the cause (`include-not-found`, `include-outside-root`,
   ...) instead of one `include-unresolved`. Lint warnings for included files
   drop the "(included at ...)" suffix; without `includes`, lint reports each

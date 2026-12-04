@@ -87,7 +87,6 @@ LEGACY_EXTENSIONS: Dict[str, list] = {
     "fenced-render-vega-lite": ["carve.fencedRender.vega-lite"],
     "fenced-render-wavedrom": ["carve.fencedRender.wavedrom"],
     "glossary": ["carve.glossary"],
-    "heading-level-shift": ["carve.headingLevelShift"],
     "heading-numbers": ["carve.headingNumbers"],
     "heading-permalinks": ["carve.headingPermalinks"],
     "heading-reference": ["carve.headingReference"],
@@ -106,12 +105,23 @@ LEGACY_EXTENSIONS: Dict[str, list] = {
     "wikilinks": ["carve.wiki"],
 }
 
+#: Carve 0.2 replaced this extension with the render option ``headingShift``.
+REMOVED_HEADING_SHIFT = (
+    "heading-level-shift",
+    "heading_level_shift",
+    "carve.headingLevelShift",
+)
+
 #: Standard extensions without a standard renderer in the engine.
 _NO_RENDERER = {"carve.cite"}
 
 
 def _targets(name: str) -> list:
     """The 0.2 standard extension names one configured ``name`` stands for."""
+    if name in REMOVED_HEADING_SHIFT:
+        raise ValueError(
+            f"{name} is no extension in Carve 0.2; set heading_shift: 1 instead"
+        )
     if name.startswith("carve."):
         return [name]
     return LEGACY_EXTENSIONS.get(name.replace("_", "-"), [name])
@@ -158,6 +168,7 @@ def _options(
     raw_html: bool,
     extensions: Optional[list] = None,
     extension_options: Optional[Dict[str, Dict[str, Any]]] = None,
+    heading_shift: int = 0,
 ) -> Dict[str, Any]:
     """The Carve 0.2 option map for a render."""
     options: Dict[str, Any] = _extension_options(_entries(extensions, extension_options))
@@ -165,6 +176,8 @@ def _options(
         options["symbols"] = symbols
     if raw_html:
         options["rawHtml"] = True
+    if heading_shift:
+        options["headingShift"] = heading_shift
     return options
 
 
@@ -174,6 +187,7 @@ def convert_carve(
     symbols: Optional[Dict[str, str]] = None,
     extension_options: Optional[Dict[str, Dict[str, Any]]] = None,
     raw_html: bool = False,
+    heading_shift: int = 0,
 ) -> str:
     """Convert a Carve source string into an HTML fragment.
 
@@ -188,9 +202,10 @@ def convert_carve(
     the site's own configuration - see ``mkdocs_carve.symbols``.
 
     ``raw_html`` lets `=html` blocks and spans through verbatim; the 0.2
-    default escapes them.
+    default escapes them. ``heading_shift`` moves every heading down by this
+    many levels, 0 to 5.
     """
-    options = _options(symbols, raw_html, extensions, extension_options)
+    options = _options(symbols, raw_html, extensions, extension_options, heading_shift)
     return carve.render(source, options)["html"]
 
 
@@ -202,6 +217,7 @@ def convert_carve_with_includes(
     symbols: Optional[Dict[str, str]] = None,
     extension_options: Optional[Dict[str, Dict[str, Any]]] = None,
     raw_html: bool = False,
+    heading_shift: int = 0,
 ) -> Dict[str, Any]:
     """Convert Carve source with `{{ path }}` includes expanded from disk.
 
@@ -213,7 +229,7 @@ def convert_carve_with_includes(
     Returns ``output`` (the HTML), ``warnings`` (the engine's include
     diagnostics) and ``suppressed_warnings``.
     """
-    options = _options(symbols, raw_html, extensions, extension_options)
+    options = _options(symbols, raw_html, extensions, extension_options, heading_shift)
     options["includes"] = {"root": include_root, "file": source_path}
     result = carve.render(source, options, diagnostics=True)
     warnings = [
@@ -336,6 +352,8 @@ class CarvePlugin(BasePlugin):
         # Off by default, the Carve 0.2 default: `=html` blocks and spans are
         # escaped unless the site's own authors write every page.
         ("raw_html", config_options.Type(bool, default=False)),
+        # The engine's `headingShift`, for themes that own the page's `<h1>`.
+        ("heading_shift", config_options.Choice((0, 1, 2, 3, 4, 5), default=0)),
     )
 
     #: Resolved in ``on_config`` and reused for every page. ``None`` means
@@ -359,6 +377,10 @@ class CarvePlugin(BasePlugin):
         have contributed a value - which matters because the engine emits
         these values RAW.
         """
+        shift = self.config["heading_shift"]
+        # `Choice` compares with `==`, so `true` and `1.0` pass as 1.
+        if type(shift) is not int:
+            raise ValidationError(f"heading_shift: {shift!r}: expected a number from 0 to 5")
         extra = self._read_symbols(self.config.get("symbols"), config)
         index, options = self._site_emoji_index(config)
         try:
@@ -530,6 +552,7 @@ class CarvePlugin(BasePlugin):
                 symbols=self._symbols,
                 extension_options=options,
                 raw_html=self.config["raw_html"],
+                heading_shift=self.config["heading_shift"],
             )
 
         result = convert_carve_with_includes(
@@ -540,6 +563,7 @@ class CarvePlugin(BasePlugin):
             symbols=self._symbols,
             extension_options=options,
             raw_html=self.config["raw_html"],
+            heading_shift=self.config["heading_shift"],
         )
         self._report(result, src_uri)
         return result["output"]
