@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mkdocs-carve"
-version = "0.1.6"
+version = "0.2.0"
 description = "MkDocs plugin that renders Carve (.crv) pages via carve-py."
 readme = "README.md"
 license = { text = "MIT" }
@@ -26,12 +26,8 @@ classifiers = [
 ]
 dependencies = [
     "mkdocs>=1.5",
-    # carve-lang is the Carve engine (the PyO3 binding over carve-rs). On
-    # `main` it is the unreleased Carve 0.2 binding, pinned to a carve-py
-    # `main` commit and built from source (Rust and maturin are needed). A
-    # direct-URL dependency cannot be published to PyPI, so this branch is not
-    # releasable until carve-lang 0.2 is; the range comes back then.
-    "carve-lang @ git+https://github.com/markup-carve/carve-py@2da4732480dc12aaed5d49e7d5a26a0d640373fb",
+    # Carve 0.3 is the next breaking line.
+    "carve-lang>=0.2.0,<0.3.0",
 ]
 
 [project.optional-dependencies]

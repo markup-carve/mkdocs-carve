@@ -45,10 +45,8 @@ jobs:
             exit 1
           fi
 
-      # PyPI refuses a distribution whose dependencies point at a URL, and this
-      # package depends on carve-lang from git until carve-py is published. The
-      # upload would fail anyway; failing here says why, and says it before the
-      # tag is spent.
+      # PyPI refuses distributions whose dependencies point at a URL. Catch a
+      # development pin here, before the tag is spent.
       - name: No direct-URL dependencies
         run: |
           if grep -qE '^\s*"[^"]+@ git\+' pyproject.toml; then
