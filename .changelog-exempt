@@ -5,3 +5,4 @@
 57: Branch references only.
 60: Changelog upkeep only.
 64: Engine pin only; no separate user-visible plugin change.
+65: release instructions only.

@@ -1,7 +1,7 @@
 # Releasing
 
-`mkdocs-carve` publishes to PyPI from `.github/workflows/release.yml`, which
-runs on a pushed bare SemVer tag (`X.Y.Z`).
+`mkdocs-carve` publishes to PyPI from `.github/workflows/release.yml`. Start it
+by hand with the version (`X.Y.Z`); it creates the tag after the approval.
 
 ## The engine dependency
 
