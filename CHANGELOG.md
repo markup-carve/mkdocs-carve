@@ -10,24 +10,26 @@ own.
 
 ## 0.2.0 - 2026-12-04
 
-### Changed
+### Breaking
 
-- Port to Carve 0.2: pages render and lint through the carve-lang 0.2
-  binding. Page HTML follows 0.2 (see the spec's `UPGRADING.md`) (#46, #47).
-- Raw HTML is escaped by default. The new `raw_html` setting emits it verbatim.
-- `extensions` takes the 0.2 standard extension names (`carve.details`,
-  `carve.mathBlock`, `carve.toc`, ...) and maps the 0.1 names to them:
-  `fenced-render-graphviz` also claims `dot` fences, `plantuml` also `puml`, and
-  `toc` is the `::: toc` placement. Extensions reach the page render, included
-  pages and lint. `heading_permalinks` stays the default, and extension options
-  such as its `symbol` apply again (#50, #51, #52, #53, #54).
-- New `heading_shift` setting (0 to 5) moves every heading down. It replaces the
-  `heading-level-shift` extension, which Carve 0.2 removed; listing that name is a
-  configuration error (#59).
-- Include warnings name the cause (`include-not-found`, `include-outside-root`,
-  ...) instead of one `include-unresolved`. Lint warnings for included files
-  drop the "(included at ...)" suffix; without `includes`, lint reports each
-  directive as `include-no-resolver`.
+- Carve 0.2 changes page HTML and lint behavior; run `carve upgrade` on 0.1
+  pages and review generated HTML you rely on (#46, #47).
+- Raw HTML is escaped by default; set `raw_html` to emit it verbatim (#46).
+- The 0.1 `heading-level-shift` extension is removed. Use the `heading_shift`
+  setting (0 to 5); invalid values are rejected (#61, #63).
+- Include warnings now name their cause (`include-not-found`,
+  `include-outside-root`, ...) instead of `include-unresolved`. Lint warnings
+  for included files drop the "(included at ...)" suffix; without `includes`,
+  lint reports each directive as `include-no-resolver` (#46).
+
+### Improvements
+
+- `extensions` takes the 0.2 standard names (`carve.details`,
+  `carve.mathBlock`, `carve.toc`, ...) and maps 0.1 names to them. The
+  `fenced-render-graphviz` preset also claims `dot` fences, `plantuml` claims
+  `puml`, and `toc` places a table at `::: toc`. Extensions reach page render,
+  included pages and lint. `heading_permalinks` remains the default, with
+  configured options such as `symbol` applied again (#50, #51, #52, #53, #54).
 
 ## 0.1.6 - 2026-11-12
 

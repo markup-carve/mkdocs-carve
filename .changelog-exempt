@@ -1,0 +1,7 @@
+48: Engine pin and test upkeep; no user-visible plugin change.
+49: Engine pin only; behavior covered by the 0.2 port entry.
+55: Engine pin and test upkeep; no separate user-visible plugin change.
+56: Engine pin only; behavior covered by the 0.2 port entry.
+57: Branch references only.
+60: Changelog upkeep only.
+64: Engine pin only; no separate user-visible plugin change.

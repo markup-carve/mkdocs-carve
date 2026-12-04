@@ -7,9 +7,9 @@ pip install -e .[test]
 pytest
 ```
 
-On `main` both `pyproject.toml` and `constraints-ci.txt` pin carve-lang to the
-same carve-py `main` commit, and pip builds it from source (Rust needed). To
-reproduce what CI measured, install under the constraints file CI uses:
+`pyproject.toml` supports the published Carve 0.2 line, while
+`constraints-ci.txt` pins the exact registry release used by CI. To
+reproduce what CI measured, install under that constraints file:
 
 ```bash
 pip install -e .[test] -c constraints-ci.txt

@@ -31,10 +31,11 @@ a temporary git pin taken during development cannot reach an upload.
 ## Per release
 
 1. Move the entries under a version heading in `CHANGELOG.md` and set its date.
-2. Set `project.version` in `pyproject.toml`.
-3. Tag `X.Y.Z` and push the tag. The workflow requires a bare SemVer tag such
-   as `0.1.0`.
-4. Write the release notes as a draft release on GitHub and publish it.
+2. Set `project.version` in `pyproject.toml` and use a published engine dependency.
+3. Write the release notes as a draft release on GitHub, with the intended tag name.
+4. From the release commit, dispatch `release.yml` with the version. The build
+   job checks the package; the publish job waits for approval in the `pypi`
+   environment, then creates the tag, uploads the package and publishes the notes.
 
 Before anything is uploaded the build job checks that the tag matches the
 packaged version and that no direct-URL dependency survives. Both are failures
