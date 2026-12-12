@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mkdocs-carve"
-version = "0.2.0"
+version = "0.2.1"
 description = "MkDocs plugin that renders Carve (.crv) pages via carve-py."
 readme = "README.md"
 license = { text = "MIT" }
@@ -27,7 +27,7 @@ classifiers = [
 dependencies = [
     "mkdocs>=1.5",
     # Carve 0.3 is the next breaking line.
-    "carve-lang>=0.2.0,<0.3.0",
+    "carve-lang>=0.3.0,<0.4.0",
 ]
 
 [project.optional-dependencies]
