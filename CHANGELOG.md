@@ -11,12 +11,11 @@ own.
 ## 0.2.1 - 2026-12-12
 
 MkDocs pages render through the carve-lang 0.3.0 Python binding, which embeds
-Carve 0.2.1 and reads AST 3.0. The published binding will replace the exact
-release-cut pin before publication.
+Carve 0.2.1 and reads AST 3.0 (#68).
 
 ### Fixes
 
-- `<=>` stays text, and the six new long-arrow spellings render as arrows.
+- `<=>` stays text, and the six new long-arrow spellings render as arrows (#68).
 
 
 ## 0.2.0 - 2026-12-04
