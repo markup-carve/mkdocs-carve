@@ -8,6 +8,15 @@ own.
 
 ## Unreleased
 
+## 0.2.3 - 2026-12-19
+
+MkDocs sites can now build with carve-lang 0.2.3, and a new `lint_rules` setting turns single lint rules on or off.
+
+### Improvements
+
+- New `lint_rules` setting: a map of rule id to `on` or `off`, or a list of rule ids to turn on. With `lint` on, a rule set to `off` also drops its include warnings. An unknown rule id stops the build with a configuration error (#73).
+- Tested against carve-lang 0.2.3; the floor stays at 0.2.1. carve-lang 0.2.3 turns the eight style rules off by default, so `heading-marker-mixed` and the others no longer fail a `--strict` build unless `lint_rules` turns them on (#72).
+
 ## 0.2.2 - 2026-12-14
 
 ### Fixes
