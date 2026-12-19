@@ -376,3 +376,143 @@ def test_the_0_1_toc_name_places_the_table_where_the_block_stands():
 def test_the_graphviz_name_claims_the_dot_fence_as_in_0_1():
     out = _render(_plugin(extensions=["fenced-render-graphviz"]), "``` dot\ndigraph{a->b}\n```\n")
     assert '<pre class="graphviz"' in out
+
+
+# --- lint rules ------------------------------------------------------------
+
+# Off by default on every carve-lang the floor admits, so a passing "on" test
+# proves the setting reached the engine.
+OPT_IN_RULE = "thematic-break-spelling"
+OPT_IN_SHAPE = "a\n\n---\n\nb\n"
+
+
+def _warnings(caplog, plugin, source):
+    with caplog.at_level(logging.WARNING):
+        _render(plugin, source)
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        {OPT_IN_RULE: "on"},
+        # What PyYAML hands over for a bare `thematic-break-spelling: on`.
+        {OPT_IN_RULE: True},
+        [OPT_IN_RULE],
+    ],
+)
+def test_lint_rules_turns_an_opt_in_rule_on(caplog, rules):
+    assert not _warnings(caplog, _plugin(lint=True), OPT_IN_SHAPE)
+    messages = _warnings(caplog, _plugin(lint=True, lint_rules=rules), OPT_IN_SHAPE)
+    assert any(f"page.crv:3:1: {OPT_IN_RULE}: " in m for m in messages), messages
+
+
+@pytest.mark.parametrize("value", ["off", False])
+def test_lint_rules_turns_a_default_rule_off(caplog, value):
+    rules = {"unattached-block-attribute": value}
+    assert not _warnings(caplog, _plugin(lint=True, lint_rules=rules), UNATTACHED)
+
+
+def test_lint_rules_off_silences_a_parse_channel_finding(caplog):
+    source = "{{ part.crv }}\n"
+    assert any("include-no-resolver" in m for m in _warnings(caplog, _plugin(lint=True), source))
+    caplog.clear()
+    rules = {"include-no-resolver": "off"}
+    assert not _warnings(caplog, _plugin(lint=True, lint_rules=rules), source)
+
+
+def _render_with_includes(tmp_path, caplog, **options):
+    plugin = CarvePlugin()
+    errors, warnings = plugin.load_config({"includes": True, **options})
+    assert not errors and not warnings, (errors, warnings)
+    plugin.on_config({"docs_dir": str(tmp_path)})
+    source = "{{ missing.crv }}\n"
+    (tmp_path / "index.crv").write_text(source, encoding="utf-8")
+    page = SimpleNamespace(
+        file=SimpleNamespace(src_uri="index.crv", abs_src_path=str(tmp_path / "index.crv"))
+    )
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        plugin.on_page_markdown(source, page=page, config={}, files=None)
+    return [r.getMessage() for r in caplog.records]
+
+
+def test_lint_rules_off_silences_an_include_warning(tmp_path, caplog):
+    assert any("include-not-found" in m for m in _render_with_includes(tmp_path, caplog, lint=True))
+    rules = {"include-not-found": "off"}
+    assert not _render_with_includes(tmp_path, caplog, lint=True, lint_rules=rules)
+    # Without lint the setting does nothing, as documented.
+    messages = _render_with_includes(tmp_path, caplog, lint_rules=rules)
+    assert any("include-not-found" in m for m in messages)
+
+
+def test_lint_rules_without_lint_logs_nothing(caplog):
+    rules = {OPT_IN_RULE: "on"}
+    assert not _warnings(caplog, _plugin(lint_rules=rules), OPT_IN_SHAPE)
+
+
+def test_lint_rules_reach_included_files(tmp_path, caplog):
+    (tmp_path / "part.crv").write_text(OPT_IN_SHAPE, encoding="utf-8")
+    plugin = CarvePlugin()
+    errors, warnings = plugin.load_config(
+        {"lint": True, "includes": True, "lint_rules": [OPT_IN_RULE]}
+    )
+    assert not errors and not warnings, (errors, warnings)
+    plugin.on_config({"docs_dir": str(tmp_path)})
+    source = "{{ part.crv }}\n"
+    (tmp_path / "index.crv").write_text(source, encoding="utf-8")
+    page = SimpleNamespace(
+        file=SimpleNamespace(src_uri="index.crv", abs_src_path=str(tmp_path / "index.crv"))
+    )
+    with caplog.at_level(logging.WARNING):
+        plugin.on_page_markdown(source, page=page, config={}, files=None)
+    messages = [r.getMessage() for r in caplog.records]
+    assert any(f"index.crv: part.crv:3:1: {OPT_IN_RULE}" in m for m in messages), messages
+
+
+def _lint_rules_errors(rules):
+    errors, _ = CarvePlugin().load_config({"lint": True, "lint_rules": rules})
+    return [str(error) for _, error in errors]
+
+
+def test_an_unknown_lint_rule_is_refused_before_any_page():
+    assert _lint_rules_errors({"no-such-rule": "on"}) == ["unknown rule no-such-rule"]
+
+
+@pytest.mark.parametrize("value", ["warn", 1, None])
+def test_a_lint_rule_state_other_than_on_or_off_is_refused(value):
+    errors = _lint_rules_errors({"heading-marker-mixed": value})
+    assert errors == [f"'heading-marker-mixed': {value!r}: expected a rule id set to on or off"]
+
+
+@pytest.mark.parametrize(
+    "rules", ["heading-marker-mixed", False, 0, "", [{"heading-marker-mixed": "on"}], [["a"]]]
+)
+def test_lint_rules_of_the_wrong_shape_is_refused(rules):
+    assert _lint_rules_errors(rules) == [
+        "expected a mapping of rule ids to on or off, or a list of rule ids"
+    ]
+
+
+@pytest.mark.parametrize("rules", [None, {}, []])
+def test_empty_lint_rules_pass_nothing(rules):
+    assert not _lint_rules_errors(rules)
+
+
+def test_a_yaml_on_in_mkdocs_yml_turns_the_rule_on(tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.crv").write_text(OPT_IN_SHAPE, encoding="utf-8")
+    (tmp_path / "mkdocs.yml").write_text(
+        "site_name: t\nplugins:\n  - carve:\n      lint: true\n"
+        f"      lint_rules:\n        {OPT_IN_RULE}: on\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "mkdocs", "build", "--strict"],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert result.returncode != 0
+    assert OPT_IN_RULE in result.stderr

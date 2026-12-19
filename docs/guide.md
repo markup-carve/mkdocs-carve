@@ -55,6 +55,7 @@ This homepage is written in *Carve* (note: `*bold*` is strong,
 | `raw_html`   | bool                | `false`                  | Emit `=html` blocks and spans verbatim. Carve 0.2 escapes them by default; turn it on only when the site's own authors write every page. |
 | `heading_shift` | `0` to `5`       | `0`                      | Move every heading down by this many levels, for a theme that writes the page's `<h1>` itself. Replaces the 0.1 `heading-level-shift` extension. |
 | `lint`       | bool                | `false`                  | Report lint findings on Carve pages as build warnings, so `mkdocs build --strict` fails on them. See [Lint](#lint). |
+| `lint_rules` | mapping of rule id to `on`/`off`, or a list of rule ids | *(none)* | Turn single lint rules on or off. A list turns each named rule on. With carve-lang 0.2.3 or later, style rules are off unless listed here. See [Lint rules](#lint-rules). |
 | `emoji`      | `none` \| `unicode` \| `twemoji` | `none` | Resolve `:smile:` and friends through the emoji database your Markdown pages already use. See [Symbols and emoji](#symbols-and-emoji). |
 | `symbols`    | mapping, or a path  | *(none)*                 | Your own `:name:` symbols, written inline or kept in a JSON file whose path is given here. **Values are emitted raw** - see the warning below. |
 | `includes`   | bool                | `false`                  | Expand `{{ path }}` includes for file-backed pages. Off leaves a directive literal. See [Includes](#includes). |
@@ -166,10 +167,44 @@ WARNING -  mkdocs_carve: page.crv: parts/frag.crv:3:1: unattached-block-attribut
 An include that cannot be expanded is reported once, by the include warning
 described under [Includes](#includes), not again by the linter.
 
-The linter also reports spellings the canonical writer replaces, and a strict
-build fails on them like any other finding, for example
-`thematic-break-spelling` for a thematic break written as `---`. `carve fmt`
-from the Carve CLI rewrites them.
+#### Lint rules
+
+`lint_rules` turns single rules on or off. The value is the engine's `rules`
+map: a rule id set to `on` or `off`. A list of rule ids is shorthand for turning
+each one on.
+
+```yaml
+plugins:
+  - carve:
+      lint: true
+      lint_rules:
+        heading-marker-mixed: on
+        thematic-break-spelling: on
+        unattached-block-attribute: off
+```
+
+Since carve-lang 0.2.3 the style rules are opt-in: `block-opener-overindented`,
+`fence-closer-indented`, `figure-group-single-panel`, `heading-marker-mixed`,
+`list-item-block-overindented`, `plus-attach`, `slash-emphasis-across-lines` and
+`table-column-arity` stay silent unless listed here. So do some spelling rules,
+such as `thematic-break-spelling` for a line of `---`, which is text in Carve 0.2
+(write `***` for a thematic break). `carve fmt` from the Carve CLI rewrites those
+spellings. On an older engine some style rules, such as `heading-marker-mixed`,
+are on by default; set them to `off` to match.
+
+A rule set to `off` is also dropped from the build warnings when the engine
+reports it outside the lint pass, as it does for `include-no-resolver` and for
+the include warnings described under [Includes](#includes). The "further include
+warnings suppressed" line past the engine's warning limit names no rule, so it
+is still reported.
+
+The setting only takes effect with `lint: true`. A bare `on` or `off` in
+`mkdocs.yml` reads as a YAML boolean, and the plugin accepts it as either. An
+unknown rule id or any other value stops the build with a configuration error:
+
+```
+ERROR   -  Config value 'plugins': Plugin 'carve' option 'lint_rules': unknown rule no-such-rule
+```
 
 
 ### Highlighting Carve code blocks
