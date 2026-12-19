@@ -421,6 +421,31 @@ def test_lint_rules_off_silences_a_parse_channel_finding(caplog):
     assert not _warnings(caplog, _plugin(lint=True, lint_rules=rules), source)
 
 
+def _render_with_includes(tmp_path, caplog, **options):
+    plugin = CarvePlugin()
+    errors, warnings = plugin.load_config({"includes": True, **options})
+    assert not errors and not warnings, (errors, warnings)
+    plugin.on_config({"docs_dir": str(tmp_path)})
+    source = "{{ missing.crv }}\n"
+    (tmp_path / "index.crv").write_text(source, encoding="utf-8")
+    page = SimpleNamespace(
+        file=SimpleNamespace(src_uri="index.crv", abs_src_path=str(tmp_path / "index.crv"))
+    )
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        plugin.on_page_markdown(source, page=page, config={}, files=None)
+    return [r.getMessage() for r in caplog.records]
+
+
+def test_lint_rules_off_silences_an_include_warning(tmp_path, caplog):
+    assert any("include-not-found" in m for m in _render_with_includes(tmp_path, caplog, lint=True))
+    rules = {"include-not-found": "off"}
+    assert not _render_with_includes(tmp_path, caplog, lint=True, lint_rules=rules)
+    # Without lint the setting does nothing, as documented.
+    messages = _render_with_includes(tmp_path, caplog, lint_rules=rules)
+    assert any("include-not-found" in m for m in messages)
+
+
 def test_lint_rules_without_lint_logs_nothing(caplog):
     rules = {OPT_IN_RULE: "on"}
     assert not _warnings(caplog, _plugin(lint_rules=rules), OPT_IN_SHAPE)

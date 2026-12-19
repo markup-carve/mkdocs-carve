@@ -657,7 +657,10 @@ class CarvePlugin(BasePlugin):
 
     def _report(self, result: Dict[str, Any], src_uri: str) -> None:
         """Log what expansion degraded, located on the page that asked for it."""
+        rules = (self.config["lint"] and self.config["lint_rules"]) or {}
         for warning in result["warnings"]:
+            if rules.get(warning["rule"]) == "off":
+                continue
             origin = warning.get("file")
             where = src_uri if not origin or origin == src_uri else f"{src_uri} ({origin})"
             log.warning("%s: %s: %s", where, warning["rule"], warning["message"])

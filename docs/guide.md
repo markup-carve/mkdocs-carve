@@ -193,7 +193,8 @@ spellings. On an older engine some style rules, such as `heading-marker-mixed`,
 are on by default; set them to `off` to match.
 
 A rule set to `off` is also dropped from the build warnings when the engine
-reports it outside the lint pass, as it does for `include-no-resolver`.
+reports it outside the lint pass, as it does for `include-no-resolver` and for
+the include warnings described under [Includes](#includes).
 
 The setting only takes effect with `lint: true`. A bare `on` or `off` in
 `mkdocs.yml` reads as a YAML boolean, and the plugin accepts it as either. An
