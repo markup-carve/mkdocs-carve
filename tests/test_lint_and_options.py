@@ -376,3 +376,98 @@ def test_the_0_1_toc_name_places_the_table_where_the_block_stands():
 def test_the_graphviz_name_claims_the_dot_fence_as_in_0_1():
     out = _render(_plugin(extensions=["fenced-render-graphviz"]), "``` dot\ndigraph{a->b}\n```\n")
     assert '<pre class="graphviz"' in out
+
+
+# --- lint rules ------------------------------------------------------------
+
+MIXED_HEADINGS = "= A\n\n# B\n"
+
+
+def _warnings(caplog, plugin, source):
+    with caplog.at_level(logging.WARNING):
+        _render(plugin, source)
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        {"heading-marker-mixed": "on"},
+        # What PyYAML hands over for a bare `heading-marker-mixed: on`.
+        {"heading-marker-mixed": True},
+        ["heading-marker-mixed"],
+    ],
+)
+def test_lint_rules_turns_a_style_rule_on(caplog, rules):
+    messages = _warnings(caplog, _plugin(lint=True, lint_rules=rules), MIXED_HEADINGS)
+    assert any("page.crv:1:1: heading-marker-mixed: " in m for m in messages), messages
+
+
+@pytest.mark.parametrize("value", ["off", False])
+def test_lint_rules_turns_a_default_rule_off(caplog, value):
+    rules = {"unattached-block-attribute": value}
+    assert not _warnings(caplog, _plugin(lint=True, lint_rules=rules), UNATTACHED)
+
+
+def test_lint_rules_without_lint_logs_nothing(caplog):
+    rules = {"heading-marker-mixed": "on"}
+    assert not _warnings(caplog, _plugin(lint_rules=rules), MIXED_HEADINGS)
+
+
+def test_lint_rules_reach_included_files(tmp_path, caplog):
+    (tmp_path / "part.crv").write_text(MIXED_HEADINGS, encoding="utf-8")
+    plugin = CarvePlugin()
+    errors, warnings = plugin.load_config(
+        {"lint": True, "includes": True, "lint_rules": ["heading-marker-mixed"]}
+    )
+    assert not errors and not warnings, (errors, warnings)
+    plugin.on_config({"docs_dir": str(tmp_path)})
+    source = "{{ part.crv }}\n"
+    (tmp_path / "index.crv").write_text(source, encoding="utf-8")
+    page = SimpleNamespace(
+        file=SimpleNamespace(src_uri="index.crv", abs_src_path=str(tmp_path / "index.crv"))
+    )
+    with caplog.at_level(logging.WARNING):
+        plugin.on_page_markdown(source, page=page, config={}, files=None)
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("index.crv: part.crv:1:1: heading-marker-mixed" in m for m in messages), messages
+
+
+def _lint_rules_errors(rules):
+    errors, _ = CarvePlugin().load_config({"lint": True, "lint_rules": rules})
+    return [str(error) for _, error in errors]
+
+
+def test_an_unknown_lint_rule_is_refused_before_any_page():
+    assert _lint_rules_errors({"no-such-rule": "on"}) == ["unknown rule no-such-rule"]
+
+
+@pytest.mark.parametrize("value", ["warn", 1, None])
+def test_a_lint_rule_state_other_than_on_or_off_is_refused(value):
+    errors = _lint_rules_errors({"heading-marker-mixed": value})
+    assert errors == [f"'heading-marker-mixed': {value!r}: expected a rule id set to on or off"]
+
+
+def test_lint_rules_of_the_wrong_shape_is_refused():
+    assert _lint_rules_errors("heading-marker-mixed") == [
+        "expected a mapping of rule ids to on or off, or a list of rule ids"
+    ]
+
+
+def test_a_yaml_on_in_mkdocs_yml_turns_the_rule_on(tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.crv").write_text(MIXED_HEADINGS, encoding="utf-8")
+    (tmp_path / "mkdocs.yml").write_text(
+        "site_name: t\nplugins:\n  - carve:\n      lint: true\n"
+        "      lint_rules:\n        heading-marker-mixed: on\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "mkdocs", "build", "--strict"],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert result.returncode != 0
+    assert "heading-marker-mixed" in result.stderr

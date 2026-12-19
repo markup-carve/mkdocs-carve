@@ -18,6 +18,18 @@ pip install mkdocs-carve
 plugins: [carve]
 ```
 
+Report lint findings as build warnings, with style rules turned on one by one:
+
+```yaml
+plugins:
+  - carve:
+      lint: true
+      lint_rules:
+        heading-marker-mixed: on
+```
+
+Every option is described in the [guide](docs/guide.md#configuration).
+
 ## Documentation
 
 - [Carve documentation](https://markup-carve.github.io/carve/)

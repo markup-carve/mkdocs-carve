@@ -322,6 +322,35 @@ def _carve_url(dest_uri: str, use_directory_urls: bool) -> str:
     return dest_uri
 
 
+class LintRules(config_options.BaseConfigOption):
+    """The ``lint_rules`` setting, read into the engine's ``rules`` map.
+
+    YAML 1.1 reads a bare ``on`` or ``off`` as a boolean, so both spellings
+    are accepted. A probe lint turns an unknown rule id into a configuration
+    error instead of a failure on the first page.
+    """
+
+    def run_validation(self, value: Any) -> Optional[Dict[str, str]]:
+        if not value:
+            return None
+        if isinstance(value, list):
+            value = {name: "on" for name in value}
+        if not isinstance(value, dict):
+            raise ValidationError("expected a mapping of rule ids to on or off, or a list of rule ids")
+        rules: Dict[str, str] = {}
+        for name, state in value.items():
+            if isinstance(state, bool):
+                state = "on" if state else "off"
+            if not isinstance(name, str) or state not in ("on", "off"):
+                raise ValidationError(f"{name!r}: {state!r}: expected a rule id set to on or off")
+            rules[name] = state
+        try:
+            carve.lint("", {"rules": rules})
+        except ValueError as error:
+            raise ValidationError(str(error).removeprefix("option rules: ")) from error
+        return rules
+
+
 class CarvePlugin(BasePlugin):
     """Render `.crv` pages through the carve engine."""
 
@@ -335,6 +364,9 @@ class CarvePlugin(BasePlugin):
         # Off by default: an existing `--strict` build would start failing on
         # warnings it never saw before.
         ("lint", config_options.Type(bool, default=False)),
+        # The engine's `rules` map: a rule id to `on` or `off`, or a list of
+        # ids to turn on. Style rules are opt-in since carve-lang 0.2.3.
+        ("lint_rules", LintRules()),
         # Off by default: a bundled table would decide for the site what
         # `:smile:` means, and a site that has not asked for emoji should get
         # the engine's own behavior unchanged.
@@ -585,6 +617,8 @@ class CarvePlugin(BasePlugin):
         resolved = engine_extensions(extensions)
         if resolved:
             options["extensions"] = resolved
+        if self.config["lint_rules"]:
+            options["rules"] = self.config["lint_rules"]
         if source_path is not None:
             source_path = source_path.replace(os.sep, "/")
             options["includes"] = {"root": self._include_root, "file": source_path}
