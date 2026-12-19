@@ -413,6 +413,14 @@ def test_lint_rules_turns_a_default_rule_off(caplog, value):
     assert not _warnings(caplog, _plugin(lint=True, lint_rules=rules), UNATTACHED)
 
 
+def test_lint_rules_off_silences_a_parse_channel_finding(caplog):
+    source = "{{ part.crv }}\n"
+    assert any("include-no-resolver" in m for m in _warnings(caplog, _plugin(lint=True), source))
+    caplog.clear()
+    rules = {"include-no-resolver": "off"}
+    assert not _warnings(caplog, _plugin(lint=True, lint_rules=rules), source)
+
+
 def test_lint_rules_without_lint_logs_nothing(caplog):
     rules = {OPT_IN_RULE: "on"}
     assert not _warnings(caplog, _plugin(lint_rules=rules), OPT_IN_SHAPE)

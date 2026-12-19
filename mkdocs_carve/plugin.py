@@ -619,14 +619,18 @@ class CarvePlugin(BasePlugin):
         resolved = engine_extensions(extensions)
         if resolved:
             options["extensions"] = resolved
-        if self.config["lint_rules"]:
-            options["rules"] = self.config["lint_rules"]
+        rules = self.config["lint_rules"] or {}
+        if rules:
+            options["rules"] = rules
         if source_path is not None:
             source_path = source_path.replace(os.sep, "/")
             options["includes"] = {"root": self._include_root, "file": source_path}
         for warning in carve.lint(source, options)["diagnostics"]:
             origin = warning.get("file")
             if source_path is not None and warning["code"].startswith("include-"):
+                continue
+            # The engine accepts parse-channel ids in `rules` but still emits them.
+            if rules.get(warning["code"]) == "off":
                 continue
             text = source
             if origin and origin != source_path:
