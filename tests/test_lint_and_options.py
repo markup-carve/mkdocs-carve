@@ -380,7 +380,10 @@ def test_the_graphviz_name_claims_the_dot_fence_as_in_0_1():
 
 # --- lint rules ------------------------------------------------------------
 
-MIXED_HEADINGS = "= A\n\n# B\n"
+# Off by default on every carve-lang the floor admits, so a passing "on" test
+# proves the setting reached the engine.
+OPT_IN_RULE = "thematic-break-spelling"
+OPT_IN_SHAPE = "a\n\n---\n\nb\n"
 
 
 def _warnings(caplog, plugin, source):
@@ -392,15 +395,16 @@ def _warnings(caplog, plugin, source):
 @pytest.mark.parametrize(
     "rules",
     [
-        {"heading-marker-mixed": "on"},
-        # What PyYAML hands over for a bare `heading-marker-mixed: on`.
-        {"heading-marker-mixed": True},
-        ["heading-marker-mixed"],
+        {OPT_IN_RULE: "on"},
+        # What PyYAML hands over for a bare `thematic-break-spelling: on`.
+        {OPT_IN_RULE: True},
+        [OPT_IN_RULE],
     ],
 )
-def test_lint_rules_turns_a_style_rule_on(caplog, rules):
-    messages = _warnings(caplog, _plugin(lint=True, lint_rules=rules), MIXED_HEADINGS)
-    assert any("page.crv:1:1: heading-marker-mixed: " in m for m in messages), messages
+def test_lint_rules_turns_an_opt_in_rule_on(caplog, rules):
+    assert not _warnings(caplog, _plugin(lint=True), OPT_IN_SHAPE)
+    messages = _warnings(caplog, _plugin(lint=True, lint_rules=rules), OPT_IN_SHAPE)
+    assert any(f"page.crv:3:1: {OPT_IN_RULE}: " in m for m in messages), messages
 
 
 @pytest.mark.parametrize("value", ["off", False])
@@ -410,15 +414,15 @@ def test_lint_rules_turns_a_default_rule_off(caplog, value):
 
 
 def test_lint_rules_without_lint_logs_nothing(caplog):
-    rules = {"heading-marker-mixed": "on"}
-    assert not _warnings(caplog, _plugin(lint_rules=rules), MIXED_HEADINGS)
+    rules = {OPT_IN_RULE: "on"}
+    assert not _warnings(caplog, _plugin(lint_rules=rules), OPT_IN_SHAPE)
 
 
 def test_lint_rules_reach_included_files(tmp_path, caplog):
-    (tmp_path / "part.crv").write_text(MIXED_HEADINGS, encoding="utf-8")
+    (tmp_path / "part.crv").write_text(OPT_IN_SHAPE, encoding="utf-8")
     plugin = CarvePlugin()
     errors, warnings = plugin.load_config(
-        {"lint": True, "includes": True, "lint_rules": ["heading-marker-mixed"]}
+        {"lint": True, "includes": True, "lint_rules": [OPT_IN_RULE]}
     )
     assert not errors and not warnings, (errors, warnings)
     plugin.on_config({"docs_dir": str(tmp_path)})
@@ -430,7 +434,7 @@ def test_lint_rules_reach_included_files(tmp_path, caplog):
     with caplog.at_level(logging.WARNING):
         plugin.on_page_markdown(source, page=page, config={}, files=None)
     messages = [r.getMessage() for r in caplog.records]
-    assert any("index.crv: part.crv:1:1: heading-marker-mixed" in m for m in messages), messages
+    assert any(f"index.crv: part.crv:3:1: {OPT_IN_RULE}" in m for m in messages), messages
 
 
 def _lint_rules_errors(rules):
@@ -448,19 +452,27 @@ def test_a_lint_rule_state_other_than_on_or_off_is_refused(value):
     assert errors == [f"'heading-marker-mixed': {value!r}: expected a rule id set to on or off"]
 
 
-def test_lint_rules_of_the_wrong_shape_is_refused():
-    assert _lint_rules_errors("heading-marker-mixed") == [
+@pytest.mark.parametrize(
+    "rules", ["heading-marker-mixed", False, 0, "", [{"heading-marker-mixed": "on"}], [["a"]]]
+)
+def test_lint_rules_of_the_wrong_shape_is_refused(rules):
+    assert _lint_rules_errors(rules) == [
         "expected a mapping of rule ids to on or off, or a list of rule ids"
     ]
+
+
+@pytest.mark.parametrize("rules", [None, {}, []])
+def test_empty_lint_rules_pass_nothing(rules):
+    assert not _lint_rules_errors(rules)
 
 
 def test_a_yaml_on_in_mkdocs_yml_turns_the_rule_on(tmp_path):
     docs = tmp_path / "docs"
     docs.mkdir()
-    (docs / "index.crv").write_text(MIXED_HEADINGS, encoding="utf-8")
+    (docs / "index.crv").write_text(OPT_IN_SHAPE, encoding="utf-8")
     (tmp_path / "mkdocs.yml").write_text(
         "site_name: t\nplugins:\n  - carve:\n      lint: true\n"
-        "      lint_rules:\n        heading-marker-mixed: on\n",
+        f"      lint_rules:\n        {OPT_IN_RULE}: on\n",
         encoding="utf-8",
     )
     result = subprocess.run(
@@ -470,4 +482,4 @@ def test_a_yaml_on_in_mkdocs_yml_turns_the_rule_on(tmp_path):
         cwd=tmp_path,
     )
     assert result.returncode != 0
-    assert "heading-marker-mixed" in result.stderr
+    assert OPT_IN_RULE in result.stderr

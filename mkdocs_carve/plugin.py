@@ -331,12 +331,14 @@ class LintRules(config_options.BaseConfigOption):
     """
 
     def run_validation(self, value: Any) -> Optional[Dict[str, str]]:
-        if not value:
+        if value is None:
             return None
-        if isinstance(value, list):
-            value = {name: "on" for name in value}
+        if isinstance(value, list) and all(isinstance(name, str) for name in value):
+            value = dict.fromkeys(value, "on")
         if not isinstance(value, dict):
             raise ValidationError("expected a mapping of rule ids to on or off, or a list of rule ids")
+        if not value:
+            return None
         rules: Dict[str, str] = {}
         for name, state in value.items():
             if isinstance(state, bool):
