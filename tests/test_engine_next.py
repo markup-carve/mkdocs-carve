@@ -72,9 +72,9 @@ def test_braced_alignment_is_lint_clean(caplog):
 # --- thematic breaks (markup-carve/carve#4973) ------------------------------
 
 
-def test_a_default_rule_is_a_lint_finding(caplog):
-    messages = _lint_messages(caplog, "= A\n\n# B\n")
-    assert any("page.crv:1:1: heading-marker-mixed" in m for m in messages), messages
+def test_a_style_rule_is_off_by_default(caplog):
+    # markup-carve/carve#8308: style lint rules are opt-in since 0.2.3.
+    assert not _lint_messages(caplog, "= A\n\n# B\n")
 
 
 def test_the_canonical_thematic_break_is_lint_clean(caplog):
