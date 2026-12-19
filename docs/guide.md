@@ -194,7 +194,9 @@ are on by default; set them to `off` to match.
 
 A rule set to `off` is also dropped from the build warnings when the engine
 reports it outside the lint pass, as it does for `include-no-resolver` and for
-the include warnings described under [Includes](#includes).
+the include warnings described under [Includes](#includes). The "further include
+warnings suppressed" line past the engine's warning limit names no rule, so it
+is still reported.
 
 The setting only takes effect with `lint: true`. A bare `on` or `off` in
 `mkdocs.yml` reads as a YAML boolean, and the plugin accepts it as either. An
