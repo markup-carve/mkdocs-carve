@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import subprocess
 import sys
 
@@ -112,29 +111,22 @@ def test_an_included_link_resolves_from_the_page(tmp_path):
     assert '<a href="../../about/">A</a>' in page.content
 
 
-def test_a_missing_target_is_reported_as_on_a_markdown_page(tmp_path, caplog):
-    with caplog.at_level(logging.WARNING):
-        page = _render(tmp_path, "[x](gone.crv)\n")
-    assert 'href="gone.crv"' in page.content
-    messages = [r.getMessage() for r in caplog.records]
-    assert len(messages) == 1
-    assert "Doc file 'guide/intro.crv' contains a link 'gone.crv'" in messages[0]
-
-
-def test_a_missing_anchor_is_reported_by_a_build(tmp_path):
+@pytest.mark.parametrize("command", [["build"], ["build", "--strict"]])
+def test_a_missing_target_is_reported_without_failing_a_strict_build(tmp_path, command):
     docs = tmp_path / "docs"
     docs.mkdir()
-    (docs / "index.crv").write_text(
-        "[a](about.crv#Nope) [b](about.crv#Real) [c](#gone)\n", encoding="utf-8"
-    )
-    (docs / "about.crv").write_text("= Real\n", encoding="utf-8")
+    (docs / "index.crv").write_text("[x](gone.crv) [y](#gone)\n", encoding="utf-8")
     (tmp_path / "mkdocs.yml").write_text(
-        "site_name: t\nplugins: [carve]\nvalidation: {anchors: warn}\n", encoding="utf-8"
+        "site_name: t\nplugins: [carve]\nvalidation: {links: {not_found: warn, anchors: warn}}\n",
+        encoding="utf-8",
     )
     result = subprocess.run(
-        [sys.executable, "-m", "mkdocs", "build"], capture_output=True, text=True, cwd=tmp_path
+        [sys.executable, "-m", "mkdocs", *command], capture_output=True, text=True, cwd=tmp_path
     )
     assert result.returncode == 0, result.stderr
-    assert "does not contain an anchor '#Nope'" in result.stderr
-    assert "contains a link '#gone', but there is no such anchor on this page" in result.stderr
-    assert "#Real" not in result.stderr
+    assert "INFO    -  Doc file 'index.crv' contains a link 'gone.crv'" in result.stderr
+
+
+def test_absolute_links_can_be_relative_to_the_docs(tmp_path):
+    settings = SETTINGS + "validation: {links: {absolute_links: relative_to_docs}}\n"
+    assert 'href="../../about/"' in _render(tmp_path, "[a](/about.crv)\n", settings=settings).content

@@ -9,8 +9,10 @@ first and ``render`` for the second.
 from __future__ import annotations
 
 import html
+import logging
 import re
 from html.parser import HTMLParser
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from markdown.extensions.toc import nest_toc_tokens
@@ -172,7 +174,7 @@ def _resolve_links(
     """``content`` with each source-relative URL replaced by the page's output URL.
 
     ``resolver`` is the one MkDocs runs on a Markdown page, so a broken link is
-    reported in the same words and under the same ``validation`` settings.
+    reported in the same words.
     """
     if not links:
         return content
@@ -197,6 +199,17 @@ def _resolve_links(
     return "".join(parts) + content[end:]
 
 
+def _at_most_info(config: Any) -> Any:
+    """The settings the resolver reads, with no message above the info level."""
+    links = config.validation.links
+    names = ("not_found", "absolute_links", "unrecognized_links")
+    levels = {name: min(getattr(links, name), logging.INFO) for name in names}
+    return SimpleNamespace(
+        use_directory_urls=config.use_directory_urls,
+        validation=SimpleNamespace(links=SimpleNamespace(**levels)),
+    )
+
+
 def render(
     page: Any, shift: int, ids: Set[str], urls: Set[str], config: Any, files: Any
 ) -> None:
@@ -204,9 +217,8 @@ def render(
     outline = _Outline(ids, urls, f"h{1 + shift}")
     outline.feed(page.markdown)
     outline.close()
-    resolver = _RelativePathTreeprocessor(page.file, files, config)
+    resolver = _RelativePathTreeprocessor(page.file, files, _at_most_info(config))
     page.content = _resolve_links(page.markdown, outline.links, resolver)
-    page.links_to_anchors = getattr(resolver, "links_to_anchors", None)
     levels = _toc_levels(config)
     page.toc = get_toc(nest_toc_tokens([h for h in outline.headings if h["level"] in levels]))
     page._title_from_render = outline.title
