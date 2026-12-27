@@ -240,7 +240,8 @@ def convert_carve_with_includes(
         for d in result.get("diagnostics", [])
         if d["code"].startswith("include-") and d.get("channel") == "parse"
     ]
-    suppressed = result.get("suppressedDiagnostics", 0)
+    # Nothing was dropped from an empty list, so such a page is not parsed again.
+    suppressed = result.get("suppressedDiagnostics", 0) if warnings else 0
     if suppressed:
         # The render's count also holds losses that have nothing to do with includes.
         settings = {"extensions": engine_extensions(extensions), "includes": options["includes"]}

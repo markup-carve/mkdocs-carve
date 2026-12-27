@@ -60,7 +60,8 @@ def test_an_included_file_is_read_once_per_lint_pass(tmp_path, caplog, monkeypat
 # --- the suppressed count ---------------------------------------------------
 
 
-def test_render_losses_are_not_counted_as_include_warnings(tmp_path, caplog):
+def test_render_losses_are_not_counted_as_include_warnings(tmp_path, caplog, monkeypatch):
+    monkeypatch.setattr(plugin_module.carve, "parse", lambda *a, **k: pytest.fail("parsed again"))
     assert _warnings(tmp_path, caplog, "`hi`{=latex}\n\n" * 101) == []
 
 
