@@ -109,6 +109,7 @@ def test_raw_html_and_wiki_links_are_left_alone(tmp_path):
     [
         """<a title='try href="../about.crv" here' href="../about.crv">""",
         """<a title='<img src="logo.png">' href='../about.crv'>""",
+        """<a href="../about.crv" title='raw'>""",
         '<A href="../about.crv">',
     ],
 )

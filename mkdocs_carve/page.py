@@ -24,10 +24,11 @@ _HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 
 #: The attribute that names another file, per element.
 _URL_ATTRIBUTES = {"a": "href", "img": "src"}
+_ATTRIBUTE = r""" [^\s=>"']+(?:="[^"]*")?"""
 #: What precedes the URL in a tag the way the engine writes one. Raw HTML in any
 #: other notation does not match and stays as written.
 _BEFORE_URL = {
-    tag: re.compile(rf'<{tag}(?: [^\s=>"\']+(?:="[^"]*")?)*? {name}="(?=[^"]*")')
+    tag: re.compile(rf'<{tag}(?:(?! {name}=){_ATTRIBUTE})* {name}="(?=[^"]*"(?:{_ATTRIBUTE})*>)')
     for tag, name in _URL_ATTRIBUTES.items()
 }
 
