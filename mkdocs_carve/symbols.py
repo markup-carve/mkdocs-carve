@@ -188,6 +188,15 @@ def _freeze(value: Any) -> Any:
     return value
 
 
+def _points(entry: Any, variation_selectors: bool) -> tuple[str, str]:
+    """The codepoints that name an image file, and those of the character itself."""
+    if not isinstance(entry, Mapping):
+        return "", ""
+    asset = entry.get("unicode") or ""
+    text = entry.get("unicode_alt") or asset
+    return asset, text if variation_selectors else text.replace("-fe0f", "")
+
+
 def _character(unicode_points: str) -> str:
     return "".join(chr(int(point, 16)) for point in unicode_points.split("-"))
 
@@ -196,6 +205,7 @@ def emoji_map(
     mode: str,
     index: Optional[Callable[..., Mapping[str, Any]]] = None,
     options: Optional[Mapping[str, Any]] = None,
+    variation_selectors: bool = True,
 ) -> dict[str, str]:
     """Return a Carve symbol map for ``mode``.
 
@@ -218,7 +228,7 @@ def emoji_map(
     if mode not in MODES:
         raise SymbolError(f"unknown emoji mode: {mode!r} (one of {', '.join(MODES)})")
 
-    key: Any = (mode, index, _freeze(options))
+    key: Any = (mode, index, _freeze(options), variation_selectors)
     try:
         hash(key)
     except TypeError:  # pragma: no cover - only an unfreezable option value
@@ -239,17 +249,17 @@ def emoji_map(
     cdn = _cdn()
     out: dict[str, str] = {}
     for shortname, entry in emoji.items():
-        points = entry.get("unicode") if isinstance(entry, Mapping) else None
-        if not points:
+        asset, text = _points(entry, variation_selectors)
+        if not asset:
             continue
-        out[shortname.strip(":")] = _render(mode, shortname, points, cdn)
+        out[shortname.strip(":")] = _render(mode, shortname, asset, text, cdn)
 
     for alias, target in aliases.items():
         entry = emoji.get(target)
-        points = entry.get("unicode") if isinstance(entry, Mapping) else None
-        if not points:
+        asset, text = _points(entry, variation_selectors)
+        if not asset:
             continue
-        out.setdefault(alias.strip(":"), _render(mode, alias, points, cdn))
+        out.setdefault(alias.strip(":"), _render(mode, alias, asset, text, cdn))
 
     if key is not None:
         if len(_CACHE) >= _CACHE_LIMIT:
@@ -258,13 +268,13 @@ def emoji_map(
     return out
 
 
-def _render(mode: str, shortname: str, points: str, cdn: str) -> str:
-    character = _character(points)
+def _render(mode: str, shortname: str, asset: str, text: str, cdn: str) -> str:
+    character = _character(text)
     if mode == "unicode":
         return character
     return (
         f'<img alt="{character}" class="twemoji"'
-        f' src="{cdn}{points}.svg" title="{shortname}" />'
+        f' src="{cdn}{asset}.svg" title="{shortname}" />'
     )
 
 
@@ -273,13 +283,14 @@ def build(
     extra: Optional[Mapping[str, str]] = None,
     index: Optional[Callable[..., Mapping[str, Any]]] = None,
     options: Optional[Mapping[str, Any]] = None,
+    variation_selectors: bool = True,
 ) -> Optional[dict[str, str]]:
     """The map Carve is called with: the emoji table, then the site's own.
 
     ``None`` rather than an empty map when there is nothing to pass, so the
     engine keeps its own default behavior instead of being told "no symbols".
     """
-    combined = dict(emoji_map(mode, index, options))
+    combined = dict(emoji_map(mode, index, options, variation_selectors))
     if extra:
         combined.update(extra)
     return combined or None

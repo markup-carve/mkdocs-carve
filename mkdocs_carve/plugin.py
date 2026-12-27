@@ -57,6 +57,7 @@ from typing import Any, Dict, Optional
 from urllib.parse import quote
 
 import carve
+from markdown.util import parseBoolValue
 from mkdocs.config import config_options
 from mkdocs.config.base import ValidationError
 from mkdocs.plugins import BasePlugin, get_plugin_logger
@@ -442,7 +443,7 @@ class CarvePlugin(BasePlugin):
         index, options = self._site_emoji_index(config)
         try:
             self._symbols = symbols_module.build(
-                self.config["emoji"], extra, index, options
+                self.config["emoji"], extra, index, options, self._keeps_selectors(config)
             )
         except symbols_module.SymbolError as error:
             raise ValidationError(str(error)) from error
@@ -520,6 +521,15 @@ class CarvePlugin(BasePlugin):
             return None, None
         options = emoji_config.get("options") if hasattr(emoji_config, "get") else None
         return configured, options if isinstance(options, dict) else None
+
+    @staticmethod
+    def _keeps_selectors(config: Any) -> bool:
+        """Whether this site's Markdown pages keep the variation selector of an emoji."""
+        try:
+            removes = config["mdx_configs"]["pymdownx.emoji"]["remove_variation_selector"]
+        except (KeyError, TypeError):
+            return True
+        return not parseBoolValue(removes, fail_on_errors=False)
 
     @staticmethod
     def _read_symbols(raw: Any, config: Any) -> Optional[Dict[str, str]]:

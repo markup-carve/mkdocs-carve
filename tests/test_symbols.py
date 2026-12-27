@@ -221,3 +221,50 @@ def test_the_stock_index_failing_is_still_an_error(monkeypatch):
     symbols._CACHE.clear()
     with pytest.raises(SymbolError, match="could not be built"):
         emoji_map("unicode")
+
+
+# --- the character keeps its joiners and variation selectors ----------------
+
+
+@pytest.mark.parametrize("name", ["rainbow_flag", "family_man_woman_girl_boy", "smile", "+1"])
+@pytest.mark.parametrize("index", ["gemoji", "twemoji", "emojione"])
+def test_unicode_mode_agrees_with_a_markdown_page(name, index):
+    import markdown
+    from pymdownx import emoji
+
+    factory = getattr(emoji, index)
+    options = {"emoji_index": factory, "emoji_generator": emoji.to_alt}
+    html = markdown.markdown(
+        f":{name}:", extensions=["pymdownx.emoji"], extension_configs={"pymdownx.emoji": options}
+    )
+    expected = html.removeprefix("<p>").removesuffix("</p>")
+    assert emoji_map("unicode", factory).get(name, f":{name}:") == expected
+
+
+@pytest.mark.parametrize("setting,remove", [("true", 1), ("false", 0), ("'on'", 1), ("'off'", 0)])
+def test_the_variation_selector_setting_of_the_site_counts(tmp_path, setting, remove):
+    from mkdocs.config import load_config
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "mkdocs.yml").write_text(
+        "site_name: t\nplugins:\n  - carve:\n      emoji: unicode\n"
+        "markdown_extensions:\n  - pymdownx.emoji:\n"
+        "      emoji_index: !!python/name:pymdownx.emoji.gemoji\n"
+        f"      remove_variation_selector: {setting}\n",
+        encoding="utf-8",
+    )
+    config = load_config(str(tmp_path / "mkdocs.yml"))
+    config = config.plugins.on_config(config)
+    table = config.plugins["carve"]._symbols
+    assert table["airplane"] == ("\u2708" if remove else "\u2708\ufe0f")
+    assert table["rainbow_flag"].count("\u200d") == 1
+
+
+def test_twemoji_mode_names_the_asset_and_shows_the_full_character():
+    def index(_options, _md):
+        entry = {"unicode": "1f3f3-1f308", "unicode_alt": "1f3f3-fe0f-200d-1f308"}
+        return {"name": "t", "emoji": {":flag:": entry}, "aliases": {}}
+
+    value = emoji_map("twemoji", index)["flag"]
+    assert 'alt="\U0001f3f3\ufe0f\u200d\U0001f308"' in value
+    assert "/1f3f3-1f308.svg" in value
