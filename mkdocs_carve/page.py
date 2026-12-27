@@ -9,14 +9,22 @@ first and ``render`` for the second.
 from __future__ import annotations
 
 import html
+import re
 from html.parser import HTMLParser
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from markdown.extensions.toc import nest_toc_tokens
+from mkdocs.structure.pages import _RelativePathTreeprocessor
 from mkdocs.structure.toc import get_toc
 from mkdocs.utils import meta
 
 _HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
+
+#: The attribute that names another file, per element.
+_URL_ATTRIBUTES = {
+    "a": ("href", re.compile(r'(?<=\shref=")[^"]*')),
+    "img": ("src", re.compile(r'(?<=\ssrc=")[^"]*')),
+}
 
 
 def read_source(page: Any, config: Any) -> None:
@@ -45,9 +53,10 @@ def read_source(page: Any, config: Any) -> None:
     page.markdown, page.meta, page.carve_head = body, data, head
 
 
-def heading_ids(tree: Any) -> Set[str]:
-    """The id of every heading in a Carve tree."""
+def outline_of(tree: Any) -> Tuple[Set[str], Set[str]]:
+    """The heading ids and the link and image destinations in a Carve tree."""
     ids: Set[str] = set()
+    urls: Set[str] = set()
     stack = [tree]
     while stack:
         node = stack.pop()
@@ -56,23 +65,28 @@ def heading_ids(tree: Any) -> Set[str]:
         elif isinstance(node, dict):
             if node.get("type") == "heading":
                 ids.add((node.get("attrs") or {}).get("id") or node.get("generatedId") or "")
+            elif node.get("type") in ("link", "image"):
+                urls.add(node.get("href") or node.get("src") or "")
             stack.extend(v for v in node.values() if isinstance(v, (dict, list)))
-    return ids - {""}
+    return ids - {""}, urls - {""}
 
 
 class _Outline(HTMLParser):
-    """Collects the headings, the page title and the anchors of a fragment.
+    """Collects the headings, title, anchors and file links of a fragment.
 
-    Only a heading the Carve tree knows counts, so one inside raw HTML stays
-    out, as it does on a Markdown page.
+    Only a heading or destination the Carve tree knows counts, so one inside
+    raw HTML stays out, as it does on a Markdown page.
     """
 
-    def __init__(self, ids: Set[str], title_tag: str) -> None:
+    def __init__(self, ids: Set[str], urls: Set[str], title_tag: str) -> None:
         super().__init__()
         self.anchors: Set[str] = set()
         self.headings: List[Dict[str, Any]] = []
         self.title: Optional[str] = None
+        #: Line, column, start tag and URL of each link and image.
+        self.links: List[Tuple[int, int, str, str]] = []
         self._ids = ids
+        self._urls = urls
         self._title_tag = title_tag
         self._section: Optional[str] = None
         self._heading: Optional[Dict[str, Any]] = None
@@ -87,6 +101,10 @@ class _Outline(HTMLParser):
             self.anchors.add(values["id"])
         if tag == "a" and values.get("name"):
             self.anchors.add(values["name"])
+        if tag in _URL_ATTRIBUTES:
+            url = values.get(_URL_ATTRIBUTES[tag][0])
+            if url in self._urls:
+                self.links.append((*self.getpos(), self.get_starttag_text() or "", url))
         if self._skipped:
             self._depth += tag == self._skipped
         elif self._heading is not None:
@@ -148,12 +166,47 @@ def _toc_levels(config: Any) -> range:
     return range(int(first or 1), int(last) + 1)
 
 
-def render(page: Any, ids: Set[str], shift: int, config: Any, files: Any) -> None:
+def _resolve_links(
+    content: str, links: List[Tuple[int, int, str, str]], resolver: Any
+) -> str:
+    """``content`` with each source-relative URL replaced by the page's output URL.
+
+    ``resolver`` is the one MkDocs runs on a Markdown page, so a broken link is
+    reported in the same words and under the same ``validation`` settings.
+    """
+    if not links:
+        return content
+    lines = content.split("\n")
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
+    parts: List[str] = []
+    end = 0
+    for line_number, column, tag, url in links:
+        try:
+            resolved = resolver.path_to_url(url)
+        except ValueError:  # not a URL, such as `http://[x`
+            continue
+        if resolved == url:
+            continue
+        pattern = _URL_ATTRIBUTES["a" if tag[1] in "aA" else "img"][1]
+        start = starts[line_number - 1] + column
+        value = html.escape(resolved)
+        parts += [content[end:start], pattern.sub(lambda _: value, tag, count=1)]
+        end = start + len(tag)
+    return "".join(parts) + content[end:]
+
+
+def render(
+    page: Any, shift: int, ids: Set[str], urls: Set[str], config: Any, files: Any
+) -> None:
     """Stand in for ``Page.render``: the content is the HTML it already has."""
-    page.content = page.markdown
-    outline = _Outline(ids, f"h{1 + shift}")
-    outline.feed(page.content)
+    outline = _Outline(ids, urls, f"h{1 + shift}")
+    outline.feed(page.markdown)
     outline.close()
+    resolver = _RelativePathTreeprocessor(page.file, files, config)
+    page.content = _resolve_links(page.markdown, outline.links, resolver)
+    page.links_to_anchors = getattr(resolver, "links_to_anchors", None)
     levels = _toc_levels(config)
     page.toc = get_toc(nest_toc_tokens([h for h in outline.headings if h["level"] in levels]))
     page._title_from_render = outline.title
