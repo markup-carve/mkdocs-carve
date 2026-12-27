@@ -11,7 +11,7 @@ coexist with `.md` pages in the same `docs/` tree.
 
 ## Usage
 
-Enable the plugin in `mkdocs.yml`:
+The plugin requires MkDocs 1.6 or later. Enable it in `mkdocs.yml`:
 
 ```yaml
 site_name: My Site
