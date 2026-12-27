@@ -609,7 +609,7 @@ class CarvePlugin(BasePlugin):
         extensions, options = self._extension_settings
         abs_src_path = getattr(page.file, "abs_src_path", None)
         expand = bool(self._include_root and abs_src_path)
-        markdown = page_module.original_source(page, markdown)
+        markdown = page_module.original_source(page, markdown, config)
         self._replace_render(page, markdown, expand)
         if self.config["lint"]:
             self._lint(
@@ -649,7 +649,7 @@ class CarvePlugin(BasePlugin):
             file = os.path.relpath(page.file.abs_src_path, self._include_root)
             settings["includes"] = {"root": self._include_root, "file": file.replace(os.sep, "/")}
         ids = page_module.heading_ids(carve.parse(source, settings, positions=False)["tree"])
-        page.render = functools.partial(page_module.render, page, ids)
+        page.render = functools.partial(page_module.render, page, ids, self.config["heading_shift"])
 
     def _lint(
         self,

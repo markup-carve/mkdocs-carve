@@ -142,6 +142,24 @@ def test_a_homepage_takes_its_heading_as_title(tmp_path):
     assert _page(tmp_path, "= Welcome\n", name="index.crv").title == "Welcome"
 
 
+def test_a_shifted_heading_is_still_the_title(tmp_path):
+    page = _page(tmp_path, "= Welcome\n\n== Part\n", options=CORE + "      heading_shift: 1\n")
+    assert "<h2>Welcome</h2>" in page.content
+    assert page.title == "Welcome"
+
+
+def test_a_contents_table_with_its_own_class_does_not_hide_the_title(tmp_path):
+    options = "      extensions: [{table_of_contents: {css_class: contents}}]\n"
+    assert _page(tmp_path, "= Welcome\n", options=options).title == "Welcome"
+
+
+def test_an_authored_link_to_the_heading_itself_is_part_of_its_name(tmp_path):
+    options = "      extensions: [heading_permalinks]\n"
+    page = _page(tmp_path, "= [Home](#Home)\n", options=options)
+    assert page.title == "Home"
+    assert [item.title for item in page.toc] == ["Home"]
+
+
 def test_a_heading_after_text_is_not_the_title(tmp_path):
     page = _page(tmp_path, "Intro\n\n= Later\n")
     assert page.title == "My file"
@@ -199,3 +217,11 @@ def test_a_source_from_another_plugin_is_used_as_given(tmp_path, on_disk):
     file = SimpleNamespace(src_uri="p.crv", abs_src_path=missing, **on_disk)
     page = SimpleNamespace(file=file, markdown="Other", meta={})
     assert plugin.on_page_markdown("Other", page=page, config={}, files=None) == "<p>Other</p>"
+
+
+def test_lines_another_plugin_removed_from_the_source_stay_removed(tmp_path):
+    (tmp_path / "hook.py").write_text(
+        "def on_page_read_source(page, config):\n    return 'Body\\n'\n", encoding="utf-8"
+    )
+    page = _page(tmp_path, "Note: original\n\nBody\n", extra="hooks: [hook.py]\n")
+    assert page.content == "<p>Body</p>"

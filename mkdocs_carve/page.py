@@ -33,14 +33,16 @@ def _newlines(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def original_source(page: Any, markdown: str) -> str:
+def original_source(page: Any, markdown: str, config: Any) -> str:
     """``markdown`` with the leading lines MkDocs took off the page put back.
 
     MkDocs strips YAML frontmatter, a leading run of ``Key: value`` lines and
     leading blank lines. Carve reads all three itself. The lines go in front of
     ``markdown``, so an edit another plugin made to the page is kept. A page
-    whose source came from another plugin is left alone.
+    whose source may have come from another plugin is left alone.
     """
+    if getattr(config.get("plugins"), "events", {}).get("page_read_source"):
+        return markdown
     try:
         source = _read(page.file)
     except (OSError, ValueError):  # only a plugin can have read such a page
@@ -86,12 +88,13 @@ class _Outline(HTMLParser):
     out, as it does on a Markdown page.
     """
 
-    def __init__(self, ids: Set[str]) -> None:
+    def __init__(self, ids: Set[str], title_tag: str) -> None:
         super().__init__()
         self.anchors: Set[str] = set()
         self.headings: List[Dict[str, Any]] = []
         self.title: Optional[str] = None
         self._ids = ids
+        self._title_tag = title_tag
         self._section: Optional[str] = None
         self._heading: Optional[Dict[str, Any]] = None
         self._text: List[str] = []
@@ -113,7 +116,7 @@ class _Outline(HTMLParser):
             self._open_heading(tag, values.get("id") or self._section)
         elif tag == "section":
             self._section = values.get("id")
-        elif tag == "nav" and values.get("class") == "toc":
+        elif tag == "nav":
             self._skip(tag)
         else:
             self._leading = False
@@ -127,7 +130,8 @@ class _Outline(HTMLParser):
 
     def _inline(self, tag: str, values: Dict[str, Optional[str]], identifier: str) -> None:
         """Keep a heading's words and leave out what the engine put beside them."""
-        permalink = values.get("href") == f"#{identifier}"
+        # The engine labels its permalink; an author's link to the heading has no label.
+        permalink = values.get("href") == f"#{identifier}" and "aria-label" in values
         if tag == "a" and (permalink or values.get("role") == "doc-noteref"):
             self._skip(tag)
         elif tag == "span" and values.get("class") == "section-number":
@@ -147,7 +151,7 @@ class _Outline(HTMLParser):
                 self._skipped = ""
         elif self._heading is not None and tag == f"h{self._heading['level']}":
             name = html.escape(" ".join("".join(self._text).split()), quote=False)
-            if self._leading and tag == "h1":
+            if self._leading and tag == self._title_tag:
                 self.title = name
             self._leading = False
             self.headings.append({**self._heading, "name": name})
@@ -165,10 +169,10 @@ def _toc_levels(config: Any) -> range:
     return range(int(first or 1), int(last) + 1)
 
 
-def render(page: Any, ids: Set[str], config: Any, files: Any) -> None:
+def render(page: Any, ids: Set[str], shift: int, config: Any, files: Any) -> None:
     """Stand in for ``Page.render``: the content is the HTML it already has."""
     page.content = page.markdown
-    outline = _Outline(ids)
+    outline = _Outline(ids, f"h{1 + shift}")
     outline.feed(page.content)
     outline.close()
     levels = _toc_levels(config)
