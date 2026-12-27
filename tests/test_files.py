@@ -132,6 +132,19 @@ def test_the_file_system_decides_which_names_are_one_file(tmp_path, names):
     assert [p.name for p in tmp_path.iterdir()] == ["own"]
 
 
+def test_the_probe_stays_short_and_in_its_folder(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(plugin_module, "_touch", lambda path: seen.append(path))
+    plugin_module._written_files([f"../{'a' * 200}/T/b.html", f"../{'a' * 200}/t/b.html"], str(tmp_path))
+    assert [os.path.relpath(path, tmp_path).split(os.sep)[1:] for path in seen] == [["T"], ["t"]]
+
+
+def test_an_excluded_page_does_not_stop_files_it_has_no_part_in(tmp_path):
+    names = ["topic.md", "topic/index.html", "topic.crv"]
+    files = _files(tmp_path, names, "exclude_docs: topic.crv\n")
+    assert "topic.crv" not in _written(files)
+
+
 def test_names_are_compared_as_written_where_nothing_can_be_created(tmp_path, monkeypatch):
     def refuse(path):
         raise PermissionError(path)

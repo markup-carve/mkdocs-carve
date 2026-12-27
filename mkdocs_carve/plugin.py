@@ -371,14 +371,19 @@ def _written_files(names: List[str], site_dir: str) -> Dict[str, Any]:
     """Map each destination to the file it names below ``site_dir``.
 
     Only the file system knows whether it takes two spellings for one name, so
-    this creates them in a temporary folder there.
+    this creates them in a temporary folder there, without the parts they share.
     """
+    parts = zip(*(name.split("/") for name in names))
+    spellings = zip(*(part for part in parts if len(set(part)) > 1))
     folder = os.path.abspath(site_dir)
     while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
         folder = os.path.dirname(folder)
     try:
-        with tempfile.TemporaryDirectory(prefix=".mkdocs-carve-", dir=folder) as probe:
-            return {name: _touch(os.path.join(probe, name)) for name in names}
+        with tempfile.TemporaryDirectory(prefix="mkdocs-carve-", dir=folder) as probe:
+            return {
+                name: _touch(os.path.join(probe, *spelling))
+                for name, spelling in zip(names, spellings)
+            }
     except OSError:
         return {name: name for name in names}
 
@@ -431,7 +436,7 @@ def _drop_conflicting_pages(files: Any, config: Any, preview: bool = False) -> N
                 written.remove(readme)
                 group.remove(readme)
                 files.remove(readme)
-        if len(written) > 1:
+        if len(written) > 1 and any(_is_carve_path(f.src_uri) for f in written):
             first, second = written[:2]
             raise PluginError(
                 f"carve: '{first.src_uri}' and '{second.src_uri}' would both be written to "
@@ -439,7 +444,7 @@ def _drop_conflicting_pages(files: Any, config: Any, preview: bool = False) -> N
             )
         if preview:
             served = [f for f in group if f.inclusion.is_in_serve()]
-            if len(served) > 1:
+            if len(served) > 1 and any(_is_carve_path(f.src_uri) for f in served):
                 log.warning(
                     "%s are written to '%s' in this preview, because drafts are built too, so "
                     "only one of them is shown. Rename one, or leave it out with exclude_docs.",
