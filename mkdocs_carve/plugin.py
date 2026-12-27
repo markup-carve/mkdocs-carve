@@ -595,6 +595,12 @@ class CarvePlugin(BasePlugin):
                 file.is_modified = lambda: True  # type: ignore[method-assign]
         return files
 
+    def on_pre_page(self, page, *, config, files):
+        """Read a Carve page without MkDocs' own metadata syntax."""
+        if _is_carve_path(getattr(page.file, "src_uri", "") or ""):
+            page.read_source = functools.partial(page_module.read_source, page)
+        return page
+
     def on_page_markdown(self, markdown, *, page, config, files):
         """Convert Carve source to HTML before the Markdown step runs.
 
@@ -609,7 +615,7 @@ class CarvePlugin(BasePlugin):
         extensions, options = self._extension_settings
         abs_src_path = getattr(page.file, "abs_src_path", None)
         expand = bool(self._include_root and abs_src_path)
-        markdown = page_module.original_source(page, markdown)
+        markdown = getattr(page, "carve_head", "") + markdown
         self._replace_render(page, markdown, expand)
         if self.config["lint"]:
             self._lint(

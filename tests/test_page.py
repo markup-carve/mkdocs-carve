@@ -29,6 +29,7 @@ def _page(tmp_path, source, name="my-file.crv", options=CORE, extra="", edit=Non
     config = config.plugins.on_config(config)
     files = config.plugins.on_files(get_files(config), config=config)
     page = Page(None, files.get_file_from_path(name), config)
+    page = config.plugins.on_pre_page(page, config=config, files=files)
     page.read_source(config)
     markdown = edit(page.markdown) if edit else page.markdown
     page.markdown = config.plugins.on_page_markdown(
@@ -148,8 +149,9 @@ def test_a_shifted_heading_is_still_the_title(tmp_path):
     assert page.title == "Welcome"
 
 
-def test_a_contents_table_with_its_own_class_does_not_hide_the_title(tmp_path):
-    options = "      extensions: [{table_of_contents: {css_class: contents}}]\n"
+@pytest.mark.parametrize("css_class", ["contents", "''"])
+def test_a_contents_table_with_its_own_class_does_not_hide_the_title(tmp_path, css_class):
+    options = f"      extensions: [{{table_of_contents: {{css_class: {css_class}}}}}]\n"
     assert _page(tmp_path, "= Welcome\n", options=options).title == "Welcome"
 
 
@@ -226,6 +228,26 @@ def test_a_read_hook_that_returns_nothing_changes_nothing(tmp_path):
     page = _page(tmp_path, "title: Keep\n\nBody\n", extra="hooks: [hook.py]\n")
     assert page.content == "<p>title: Keep</p>\n<p>Body</p>"
     assert page.title == "My file"
+
+
+def test_a_plugin_may_change_the_metadata(tmp_path):
+    (tmp_path / "hook.py").write_text(
+        "def on_page_markdown(markdown, page, config, files):\n    page.meta['title'] = 'Set'\n",
+        encoding="utf-8",
+    )
+    page = _page(tmp_path, "title: Keep\n\nBody\n", extra="hooks: [hook.py]\n")
+    assert page.content == "<p>title: Keep</p>\n<p>Body</p>"
+    assert page.title == "Set"
+
+
+def test_front_matter_from_a_read_hook_is_metadata(tmp_path):
+    (tmp_path / "hook.py").write_text(
+        "def on_page_read_source(page, config):\n    return '---\\ntitle: Hello\\n---\\nBody\\n'\n",
+        encoding="utf-8",
+    )
+    page = _page(tmp_path, "title: Hello\n\nBody\n", extra="hooks: [hook.py]\n")
+    assert page.content == "<p>Body</p>"
+    assert page.title == "Hello"
 
 
 def test_an_authored_navigation_counts_as_text_before_the_heading(tmp_path):

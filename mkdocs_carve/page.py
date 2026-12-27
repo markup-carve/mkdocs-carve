@@ -2,8 +2,8 @@
 
 MkDocs reads metadata off a page before any plugin sees it, and converts what
 ``on_page_markdown`` returns with Python-Markdown. Both steps read Markdown
-syntax, so both would change a Carve page. ``original_source`` undoes the
-first and ``render`` stands in for the second.
+syntax, so both would change a Carve page. ``read_source`` stands in for the
+first and ``render`` for the second.
 """
 
 from __future__ import annotations
@@ -19,52 +19,26 @@ from mkdocs.utils import meta
 _HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 
 
-def _read(file: Any) -> Optional[str]:
-    """The text of ``file``, decoded the way MkDocs reads a page."""
-    content = getattr(file, "content_string", None)
-    if content is None and getattr(file, "abs_src_path", None):
-        # MkDocs 1.5 has no `content_string`.
-        with open(file.abs_src_path, encoding="utf-8-sig") as handle:
-            content = handle.read()
-    return content
+def read_source(page: Any, config: Any) -> None:
+    """Stand in for ``Page.read_source``: only YAML frontmatter is metadata.
 
-
-def _newlines(text: str) -> str:
-    return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
-def original_source(page: Any, markdown: str) -> str:
-    """``markdown`` with the leading lines MkDocs took off the page put back.
-
-    MkDocs strips YAML frontmatter, a leading run of ``Key: value`` lines and
-    leading blank lines. Carve reads all three itself. The lines go in front of
-    ``markdown``, so an edit another plugin made to the page is kept. A page
-    whose source came from another plugin is left alone.
+    MkDocs also takes a leading run of ``Key: value`` lines, which is text in
+    Carve. The frontmatter waits in ``carve_head`` until the engine gets the
+    page, so other plugins see the text alone, as on a Markdown page.
     """
-    try:
-        source = _read(page.file)
-    except (OSError, ValueError):  # only a plugin can have read such a page
-        return markdown
+    source = config.plugins.on_page_read_source(page=page, config=config)
     if source is None:
-        return markdown
+        source = page.file.content_string
+    source = source.replace("\r\n", "\n").replace("\r", "\n")
     body, data = meta.get_data(source)
-    if getattr(page, "markdown", None) != body:
-        return markdown
-    # Without its metadata the page was built from lines another plugin took off.
-    if any(page.meta.get(key) != value for key, value in data.items()):
-        return markdown
-    source = _newlines(source)
-    prefix = source[: len(source) - len(_newlines(body))]
-    if prefix.startswith("---"):
-        # MkDocs also closes YAML with `...`, which leaves a Carve block open.
-        block = prefix.rstrip()
-        if block.endswith("\n..."):
-            prefix = block[:-3] + "---" + prefix[len(block) :]
-    else:
-        for key, value in data.items():
-            if page.meta.get(key) == value:
-                del page.meta[key]
-    return prefix + markdown
+    head = source[: len(source) - len(body)]
+    if not head.startswith("---"):
+        body, data, head = source, {}, ""
+    # MkDocs also closes YAML with `...`, which leaves a Carve block open.
+    block = head.rstrip()
+    if block.endswith("\n..."):
+        head = block[:-3] + "---" + head[len(block) :]
+    page.markdown, page.meta, page.carve_head = body, data, head
 
 
 def heading_ids(tree: Any) -> Set[str]:
@@ -117,7 +91,7 @@ class _Outline(HTMLParser):
             self._open_heading(tag, values.get("id") or self._section)
         elif tag == "section":
             self._section = values.get("id")
-        elif tag == "nav" and values.get("class") and "aria-label" in values:
+        elif tag == "nav" and "class" in values and "aria-label" in values:
             self._skip(tag)
         else:
             self._leading = False
