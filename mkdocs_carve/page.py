@@ -28,7 +28,11 @@ def read_source(page: Any, config: Any) -> None:
     """
     source = config.plugins.on_page_read_source(page=page, config=config)
     if source is None:
-        source = page.file.content_string
+        source = getattr(page.file, "content_string", None)
+    if source is None:
+        # MkDocs 1.5 has no `content_string`.
+        with open(page.file.abs_src_path, encoding="utf-8-sig") as handle:
+            source = handle.read()
     source = source.replace("\r\n", "\n").replace("\r", "\n")
     body, data = meta.get_data(source)
     head = source[: len(source) - len(body)]

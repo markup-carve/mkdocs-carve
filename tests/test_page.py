@@ -10,6 +10,7 @@ from mkdocs.config import load_config
 from mkdocs.structure.files import get_files
 from mkdocs.structure.pages import Page
 
+from mkdocs_carve.page import read_source
 from mkdocs_carve.plugin import CarvePlugin, convert_carve
 
 CORE = "      extensions: []\n"
@@ -228,6 +229,15 @@ def test_a_read_hook_that_returns_nothing_changes_nothing(tmp_path):
     page = _page(tmp_path, "title: Keep\n\nBody\n", extra="hooks: [hook.py]\n")
     assert page.content == "<p>title: Keep</p>\n<p>Body</p>"
     assert page.title == "My file"
+
+
+def test_a_page_is_read_from_disk_where_the_file_has_no_text_of_its_own(tmp_path):
+    source = tmp_path / "p.crv"
+    source.write_bytes(b"\xef\xbb\xbf---\r\ntitle: T\r\n---\r\nNote: x\r\n")
+    page = SimpleNamespace(file=SimpleNamespace(abs_src_path=str(source)))
+    hooks = SimpleNamespace(on_page_read_source=lambda **_: None)
+    read_source(page, SimpleNamespace(plugins=hooks))
+    assert (page.markdown, page.meta) == ("Note: x\n", {"title": "T"})
 
 
 def test_a_plugin_may_change_the_metadata(tmp_path):
