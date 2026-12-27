@@ -448,7 +448,9 @@ def test_raw_html_setting_passes_it_through(dirs):
 
 
 def test_position_counts_characters_from_a_byte_offset():
-    from mkdocs_carve.plugin import position
+    from mkdocs_carve.plugin import SourceIndex
 
-    text = "äb\nüx {#a}\n"
-    assert position(text, text.encode("utf-8").index(b"{")) == (2, 4)
+    data = "äb\nüx {#a}\n".encode("utf-8")
+    assert SourceIndex(data).position(data.index(b"{")) == (2, 4)
+    assert SourceIndex(data).position(0) == (1, 1)
+    assert SourceIndex(data).position(len(data)) == (3, 1)
