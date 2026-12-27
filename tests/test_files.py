@@ -8,9 +8,12 @@ import subprocess
 import sys
 
 import pytest
+from mkdocs.commands.build import build
 from mkdocs.config import load_config
 from mkdocs.exceptions import PluginError
 from mkdocs.structure.files import File, get_files
+
+from mkdocs_carve import plugin as plugin_module
 
 
 def _files(tmp_path, names, extra=""):
@@ -79,6 +82,128 @@ def test_an_excluded_file_is_no_conflict(tmp_path, caplog, excluded, kept):
 
 def test_two_drafts_are_no_conflict(tmp_path):
     assert _written(_files(tmp_path, ["topic.md", "topic.crv"], "draft_docs: topic.*\n")) == []
+
+
+@pytest.fixture()
+def case_ignored(monkeypatch):
+    """Let the file system take names that differ in case for one file."""
+    monkeypatch.setattr(plugin_module, "_touch", str.lower)
+
+
+@pytest.mark.parametrize(
+    "names,extra",
+    [
+        (["Topic.crv", "topic.md"], ""),
+        (["Topic.crv", "topic.md"], FLAT),
+        (["Topic.md", "topic.crv"], ""),
+        (["Topic.crv", "topic/index.crv"], ""),
+        (["Topic.crv", "topic/index.html"], ""),
+    ],
+)
+def test_names_that_differ_in_case_conflict_where_case_is_ignored(
+    tmp_path, case_ignored, names, extra
+):
+    with pytest.raises(PluginError, match="would both be written to") as caught:
+        _files(tmp_path, names, extra)
+    assert all(f"'{name}'" in str(caught.value) for name in names)
+
+
+def test_names_that_differ_in_case_are_kept_where_case_counts(tmp_path, monkeypatch):
+    monkeypatch.setattr(plugin_module, "_touch", str)
+    assert len(_written(_files(tmp_path, ["Topic.crv", "topic.md"]))) == 2
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["Topic/index.html", "topic/index.html"],
+        ["\u0130.html", "i\u0307.html"],
+        ["\u03c3.html", "\u03c2.html"],
+        ["\u00e9.html", "e\u0301.html"],
+    ],
+)
+def test_the_file_system_decides_which_names_are_one_file(tmp_path, names):
+    first, second = (tmp_path / "own" / name for name in names)
+    first.parent.mkdir(parents=True)
+    first.touch()
+    one_file = second.exists()
+    written = plugin_module._written_files(names, str(tmp_path / "site" / "missing"))
+    assert (len(set(written.values())) == 1) is one_file
+    assert [p.name for p in tmp_path.iterdir()] == ["own"]
+
+
+def test_the_probe_stays_short_and_in_its_folder(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(plugin_module, "_touch", lambda path: seen.append(path))
+    plugin_module._written_files([f"../{'a' * 200}/T/b.html", f"../{'a' * 200}/t/b.html"], str(tmp_path))
+    assert [os.path.relpath(path, tmp_path).split(os.sep)[1:] for path in seen] == [["T"], ["t"]]
+
+
+def test_an_excluded_page_does_not_stop_files_it_has_no_part_in(tmp_path):
+    names = ["topic.md", "topic/index.html", "topic.crv"]
+    files = _files(tmp_path, names, "exclude_docs: topic.crv\n")
+    assert "topic.crv" not in _written(files)
+
+
+def test_names_are_compared_as_written_where_nothing_can_be_created(tmp_path, monkeypatch):
+    def refuse(path):
+        raise PermissionError(path)
+
+    monkeypatch.setattr(plugin_module, "_touch", refuse)
+    assert plugin_module._written_files(["A", "a"], str(tmp_path)) == {"A": "A", "a": "a"}
+
+
+def _preview(tmp_path, names, drafts, command="serve"):
+    """Run the build of `mkdocs serve`, and return the site directory."""
+    for name in names:
+        path = tmp_path / "docs" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"from {name}\n", encoding="utf-8")
+    (tmp_path / "mkdocs.yml").write_text(
+        f"site_name: t\nplugins: [carve]\ndraft_docs: {drafts}\n", encoding="utf-8"
+    )
+    config = load_config(str(tmp_path / "mkdocs.yml"))
+    config.plugins.on_startup(command=command, dirty=False)
+    build(config, serve_url="http://localhost/" if command == "serve" else None)
+    return tmp_path / "site"
+
+
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+@pytest.mark.parametrize(
+    "names,drafts,destination",
+    [
+        (["topic.md", "topic.crv"], "topic.md", "topic/index.html"),
+        (["topic.md", "topic.crv"], "topic.crv", "topic/index.html"),
+        (["topic.md", "topic.crv"], "topic.*", "topic/index.html"),
+        (["README.crv", "index.crv"], "index.crv", "index.html"),
+        (["topic.crv", "topic/index.html"], "topic.crv", "topic/index.html"),
+    ],
+)
+def test_a_preview_names_the_page_a_draft_conflicts_with(
+    tmp_path, caplog, names, drafts, destination
+):
+    site = _preview(tmp_path, names, drafts)
+    (message,) = _warnings(caplog)
+    assert all(f"'{name}'" in message for name in names)
+    assert f"are written to '{destination}' in this preview" in message
+    assert (site / destination).is_file()
+
+
+def test_a_preview_without_drafts_does_not_warn(tmp_path, caplog):
+    # `mkdocs serve --clean` announces itself as a build.
+    site = _preview(tmp_path, ["topic.md", "topic.crv"], "topic.md", command="build")
+    assert not _warnings(caplog)
+    assert "from topic.crv" in (site / "topic/index.html").read_text(encoding="utf-8")
+
+
+def test_a_readme_left_out_of_a_preview_is_named_once(tmp_path, caplog):
+    _preview(tmp_path, ["README.crv", "index.crv"], "none")
+    assert _warnings(caplog) == [
+        "mkdocs_carve: Excluding 'README.crv' from the site because it conflicts with 'index.crv'."
+    ]
 
 
 def test_a_link_to_an_excluded_page_still_reaches_the_one_that_is_built(tmp_path):

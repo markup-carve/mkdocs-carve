@@ -53,7 +53,9 @@ import json
 import os
 import posixpath
 import re
-from typing import Any, Dict, Optional
+import tempfile
+import unicodedata
+from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 import carve
@@ -356,22 +358,73 @@ def _is_readme_beside_index(readme: Any, index: Any) -> bool:
     return stems == [posixpath.join(folder, "README"), posixpath.join(folder, "index")]
 
 
-def _drop_conflicting_pages(files: Any, config: Any) -> None:
+def _touch(path: str) -> Any:
+    """Create the file if it is missing, and return what identifies it on its file system."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8"):
+        pass
+    found = os.stat(path)
+    return found.st_dev, found.st_ino
+
+
+def _written_files(names: List[str], site_dir: str) -> Dict[str, Any]:
+    """Map each destination to the file it names below ``site_dir``.
+
+    Only the file system knows whether it takes two spellings for one name, so
+    this creates them in a temporary folder there, without the parts they share.
+    """
+    parts = zip(*(name.split("/") for name in names))
+    spellings = zip(*(part for part in parts if len(set(part)) > 1))
+    folder = os.path.abspath(site_dir)
+    while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    try:
+        with tempfile.TemporaryDirectory(prefix="mkdocs-carve-", dir=folder) as probe:
+            return {
+                name: _touch(os.path.join(probe, *spelling))
+                for name, spelling in zip(names, spellings)
+            }
+    except OSError:
+        return {name: name for name in names}
+
+
+def _files_by_destination(files: Any, site_dir: str) -> List[List[Any]]:
+    """The files that share a destination with a Carve page, that page included."""
+    similar: Dict[str, List[Any]] = {}
+    for file in files:
+        key = unicodedata.normalize("NFD", file.dest_uri).casefold()
+        similar.setdefault(unicodedata.normalize("NFD", key), []).append(file)
+    groups: List[List[Any]] = []
+    for candidates in similar.values():
+        names = list(dict.fromkeys(f.dest_uri for f in candidates))
+        if len(candidates) == 1 or not any(_is_carve_path(f.src_uri) for f in candidates):
+            continue
+        written = _written_files(names, site_dir) if len(names) > 1 else {names[0]: None}
+        shared: Dict[Any, List[Any]] = {}
+        for file in candidates:
+            shared.setdefault(written[file.dest_uri], []).append(file)
+        groups.extend(
+            group
+            for group in shared.values()
+            if len(group) > 1 and any(_is_carve_path(f.src_uri) for f in group)
+        )
+    return groups
+
+
+def _drop_conflicting_pages(files: Any, config: Any, preview: bool = False) -> None:
     """Make sure that no other file takes the place of a Carve page.
 
     MkDocs settles this between Markdown files before the plugin promotes the
     Carve ones: a README gives way to an index. An excluded file is not written,
-    but stays in the list, where links to it are looked up.
+    but stays in the list, where links to it are looked up. A preview also writes
+    drafts, which must not stop it, so there a conflict is only a warning.
     """
-    claimed: Dict[str, Any] = {f.dest_uri: [] for f in files if _is_carve_path(f.src_uri)}
-    for file in files:
-        if file.dest_uri in claimed:
-            claimed[file.dest_uri].append(file)
-    if all(len(group) == 1 for group in claimed.values()):
+    groups = _files_by_destination(files, config["site_dir"])
+    if not groups:
         return
     # MkDocs applies `exclude_docs` to files from other plugins only after this hook.
     set_exclusions(files, config)
-    for group in claimed.values():
+    for group in groups:
         written = [f for f in group if f.inclusion.is_included()]
         for index in list(written):
             for readme in [f for f in written if _is_readme_beside_index(f, index)]:
@@ -381,13 +434,23 @@ def _drop_conflicting_pages(files: Any, config: Any) -> None:
                     index.src_uri,
                 )
                 written.remove(readme)
+                group.remove(readme)
                 files.remove(readme)
-        if len(written) > 1:
+        if len(written) > 1 and any(_is_carve_path(f.src_uri) for f in written):
             first, second = written[:2]
             raise PluginError(
                 f"carve: '{first.src_uri}' and '{second.src_uri}' would both be written to "
                 f"'{first.dest_uri}'. Rename one of them, or leave it out with exclude_docs."
             )
+        if preview:
+            served = [f for f in group if f.inclusion.is_in_serve()]
+            if len(served) > 1 and any(_is_carve_path(f.src_uri) for f in served):
+                log.warning(
+                    "%s are written to '%s' in this preview, because drafts are built too, so "
+                    "only one of them is shown. Rename one, or leave it out with exclude_docs.",
+                    " and ".join(f"'{f.src_uri}'" for f in served),
+                    served[0].dest_uri,
+                )
 
 
 class LintRules(config_options.BaseConfigOption):
@@ -469,6 +532,9 @@ class CarvePlugin(BasePlugin):
     _extension_settings: Optional[
         tuple[Optional[list], Optional[Dict[str, Dict[str, Any]]]]
     ] = None
+
+    #: Whether ``mkdocs serve`` is running, which also writes drafts.
+    _preview: bool = False
 
     def on_config(self, config):
         """Resolve the symbol map once, before any page is rendered.
@@ -638,11 +704,16 @@ class CarvePlugin(BasePlugin):
                 file.is_modified = lambda: True  # type: ignore[method-assign]
         return files
 
+    def on_startup(self, *, command, dirty):
+        """Remember whether this is a preview, which also writes drafts."""
+        # MkDocs passes "build" for `serve --clean`, which leaves drafts out.
+        self._preview = command == "serve"
+
     # MkDocs recommends -100 for the last handler, and this one looks at the result.
     @event_priority(-200)
     def _check_destinations(self, files, *, config):
         """Check the destinations once other plugins have added their pages."""
-        _drop_conflicting_pages(files, config)
+        _drop_conflicting_pages(files, config, self._preview)
         return files
 
     on_files = CombinedEvent(_promote_carve_files, _check_destinations)
