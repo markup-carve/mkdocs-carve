@@ -241,6 +241,25 @@ def test_unicode_mode_agrees_with_a_markdown_page(name, index):
     assert emoji_map("unicode", factory).get(name, f":{name}:") == expected
 
 
+@pytest.mark.parametrize("remove", [True, False])
+def test_the_variation_selector_setting_of_the_site_counts(tmp_path, remove):
+    from mkdocs.config import load_config
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "mkdocs.yml").write_text(
+        "site_name: t\nplugins:\n  - carve:\n      emoji: unicode\n"
+        "markdown_extensions:\n  - pymdownx.emoji:\n"
+        "      emoji_index: !!python/name:pymdownx.emoji.gemoji\n"
+        f"      remove_variation_selector: {str(remove).lower()}\n",
+        encoding="utf-8",
+    )
+    config = load_config(str(tmp_path / "mkdocs.yml"))
+    config = config.plugins.on_config(config)
+    table = config.plugins["carve"]._symbols
+    assert table["airplane"] == ("\u2708" if remove else "\u2708\ufe0f")
+    assert table["rainbow_flag"].count("\u200d") == 1
+
+
 def test_twemoji_mode_names_the_asset_and_shows_the_full_character():
     def index(_options, _md):
         entry = {"unicode": "1f3f3-1f308", "unicode_alt": "1f3f3-fe0f-200d-1f308"}
