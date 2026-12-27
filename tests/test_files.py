@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 import pytest
+from mkdocs.commands.build import build
 from mkdocs.config import load_config
 from mkdocs.exceptions import PluginError
 from mkdocs.structure.files import File, get_files
@@ -79,6 +80,67 @@ def test_an_excluded_file_is_no_conflict(tmp_path, caplog, excluded, kept):
 
 def test_two_drafts_are_no_conflict(tmp_path):
     assert _written(_files(tmp_path, ["topic.md", "topic.crv"], "draft_docs: topic.*\n")) == []
+
+
+def _preview(tmp_path, names, drafts, command="serve"):
+    """Run the build of `mkdocs serve`, and return the site directory."""
+    for name in names:
+        path = tmp_path / "docs" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"from {name}\n", encoding="utf-8")
+    (tmp_path / "mkdocs.yml").write_text(
+        f"site_name: t\nplugins: [carve]\ndraft_docs: {drafts}\n", encoding="utf-8"
+    )
+    config = load_config(str(tmp_path / "mkdocs.yml"))
+    config.plugins.on_startup(command=command, dirty=False)
+    build(config, serve_url="http://localhost/" if command == "serve" else None)
+    return tmp_path / "site"
+
+
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+@pytest.mark.parametrize(
+    "names,drafts,shown,replaced,destination",
+    [
+        (["topic.md", "topic.crv"], "topic.md", "topic.md", "topic.crv", "topic/index.html"),
+        (["topic.md", "topic.crv"], "topic.crv", "topic.md", "topic.crv", "topic/index.html"),
+        (["topic.md", "topic.crv"], "topic.*", "topic.md", "topic.crv", "topic/index.html"),
+        (["README.crv", "index.crv"], "index.crv", "index.crv", "README.crv", "index.html"),
+        (
+            ["topic.crv", "topic/index.html"],
+            "topic.crv",
+            "topic.crv",
+            "topic/index.html",
+            "topic/index.html",
+        ),
+    ],
+)
+def test_a_preview_names_the_page_a_draft_conflicts_with(
+    tmp_path, caplog, names, drafts, shown, replaced, destination
+):
+    site = _preview(tmp_path, names, drafts)
+    assert _warnings(caplog) == [
+        f"mkdocs_carve: '{shown}' replaces '{replaced}' in this preview, because drafts are "
+        f"built too and both are written to '{destination}'. Rename one of them, or leave it "
+        "out with exclude_docs."
+    ]
+    assert f"from {shown}" in (site / destination).read_text(encoding="utf-8")
+
+
+def test_a_preview_without_drafts_does_not_warn(tmp_path, caplog):
+    # `mkdocs serve --clean` announces itself as a build.
+    site = _preview(tmp_path, ["topic.md", "topic.crv"], "topic.md", command="build")
+    assert not _warnings(caplog)
+    assert "from topic.crv" in (site / "topic/index.html").read_text(encoding="utf-8")
+
+
+def test_a_readme_left_out_of_a_preview_is_named_once(tmp_path, caplog):
+    _preview(tmp_path, ["README.crv", "index.crv"], "none")
+    assert _warnings(caplog) == [
+        "mkdocs_carve: Excluding 'README.crv' from the site because it conflicts with 'index.crv'."
+    ]
 
 
 def test_a_link_to_an_excluded_page_still_reaches_the_one_that_is_built(tmp_path):

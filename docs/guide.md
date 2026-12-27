@@ -385,6 +385,9 @@ or put them under an `include_root` outside `docs_dir`.
 * Two files that would be written to the same place, such as `topic.md` and
   `topic.crv`, stop the build with an error naming both. A `README` next to an
   `index` is left out with a warning instead, as MkDocs does for Markdown files.
+  `mkdocs serve` also builds the pages under `draft_docs`: a draft that shares its
+  place with another page does not stop the preview, and a warning names the page
+  that is shown and the one it replaces.
 * The Carve file keeps its original `.crv` `src_uri`, so `nav`
   entries that reference `.crv` paths resolve without translation.
 * **`on_page_markdown`** converts the Carve source to an HTML fragment. The

@@ -356,12 +356,13 @@ def _is_readme_beside_index(readme: Any, index: Any) -> bool:
     return stems == [posixpath.join(folder, "README"), posixpath.join(folder, "index")]
 
 
-def _drop_conflicting_pages(files: Any, config: Any) -> None:
+def _drop_conflicting_pages(files: Any, config: Any, preview: bool = False) -> None:
     """Make sure that no other file takes the place of a Carve page.
 
     MkDocs settles this between Markdown files before the plugin promotes the
     Carve ones: a README gives way to an index. An excluded file is not written,
-    but stays in the list, where links to it are looked up.
+    but stays in the list, where links to it are looked up. A preview also writes
+    drafts, which must not stop it, so there a conflict is only a warning.
     """
     claimed: Dict[str, Any] = {f.dest_uri: [] for f in files if _is_carve_path(f.src_uri)}
     for file in files:
@@ -381,6 +382,7 @@ def _drop_conflicting_pages(files: Any, config: Any) -> None:
                     index.src_uri,
                 )
                 written.remove(readme)
+                group.remove(readme)
                 files.remove(readme)
         if len(written) > 1:
             first, second = written[:2]
@@ -388,6 +390,20 @@ def _drop_conflicting_pages(files: Any, config: Any) -> None:
                 f"carve: '{first.src_uri}' and '{second.src_uri}' would both be written to "
                 f"'{first.dest_uri}'. Rename one of them, or leave it out with exclude_docs."
             )
+        if preview:
+            # MkDocs writes pages after static files, so the last page stays.
+            served = sorted(
+                (f for f in group if f.inclusion.is_in_serve()),
+                key=lambda f: f.is_documentation_page(),
+            )
+            for replaced in served[:-1]:
+                log.warning(
+                    "'%s' replaces '%s' in this preview, because drafts are built too and both "
+                    "are written to '%s'. Rename one of them, or leave it out with exclude_docs.",
+                    served[-1].src_uri,
+                    replaced.src_uri,
+                    replaced.dest_uri,
+                )
 
 
 class LintRules(config_options.BaseConfigOption):
@@ -469,6 +485,9 @@ class CarvePlugin(BasePlugin):
     _extension_settings: Optional[
         tuple[Optional[list], Optional[Dict[str, Dict[str, Any]]]]
     ] = None
+
+    #: Whether ``mkdocs serve`` is running, which also writes drafts.
+    _preview: bool = False
 
     def on_config(self, config):
         """Resolve the symbol map once, before any page is rendered.
@@ -638,11 +657,16 @@ class CarvePlugin(BasePlugin):
                 file.is_modified = lambda: True  # type: ignore[method-assign]
         return files
 
+    def on_startup(self, *, command, dirty):
+        """Remember whether this is a preview, which also writes drafts."""
+        # MkDocs passes "build" for `serve --clean`, which leaves drafts out.
+        self._preview = command == "serve"
+
     # MkDocs recommends -100 for the last handler, and this one looks at the result.
     @event_priority(-200)
     def _check_destinations(self, files, *, config):
         """Check the destinations once other plugins have added their pages."""
-        _drop_conflicting_pages(files, config)
+        _drop_conflicting_pages(files, config, self._preview)
         return files
 
     on_files = CombinedEvent(_promote_carve_files, _check_destinations)
