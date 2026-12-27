@@ -60,7 +60,9 @@ import carve
 from markdown.util import parseBoolValue
 from mkdocs.config import config_options
 from mkdocs.config.base import ValidationError
-from mkdocs.plugins import BasePlugin, event_priority, get_plugin_logger
+from mkdocs.exceptions import PluginError
+from mkdocs.plugins import BasePlugin, CombinedEvent, event_priority, get_plugin_logger
+from mkdocs.structure.files import set_exclusions
 from mkdocs.structure.pages import Page
 
 from mkdocs_carve import page as page_module
@@ -348,6 +350,46 @@ def _carve_url(dest_uri: str, use_directory_urls: bool) -> str:
     return quote(dest_uri)
 
 
+def _is_readme_beside_index(readme: Any, index: Any) -> bool:
+    folder = posixpath.dirname(index.src_uri)
+    stems = [posixpath.splitext(f.src_uri)[0] for f in (readme, index)]
+    return stems == [posixpath.join(folder, "README"), posixpath.join(folder, "index")]
+
+
+def _drop_conflicting_pages(files: Any, config: Any) -> None:
+    """Make sure that no other file takes the place of a Carve page.
+
+    MkDocs settles this between Markdown files before the plugin promotes the
+    Carve ones: a README gives way to an index. An excluded file is not written,
+    but stays in the list, where links to it are looked up.
+    """
+    claimed: Dict[str, Any] = {f.dest_uri: [] for f in files if _is_carve_path(f.src_uri)}
+    for file in files:
+        if file.dest_uri in claimed:
+            claimed[file.dest_uri].append(file)
+    if all(len(group) == 1 for group in claimed.values()):
+        return
+    # MkDocs applies `exclude_docs` to files from other plugins only after this hook.
+    set_exclusions(files, config)
+    for group in claimed.values():
+        written = [f for f in group if f.inclusion.is_included()]
+        for index in list(written):
+            for readme in [f for f in written if _is_readme_beside_index(f, index)]:
+                log.warning(
+                    "Excluding '%s' from the site because it conflicts with '%s'.",
+                    readme.src_uri,
+                    index.src_uri,
+                )
+                written.remove(readme)
+                files.remove(readme)
+        if len(written) > 1:
+            first, second = written[:2]
+            raise PluginError(
+                f"carve: '{first.src_uri}' and '{second.src_uri}' would both be written to "
+                f"'{first.dest_uri}'. Rename one of them, or leave it out with exclude_docs."
+            )
+
+
 class LintRules(config_options.BaseConfigOption):
     """The ``lint_rules`` setting, read into the engine's ``rules`` map.
 
@@ -567,7 +609,7 @@ class CarvePlugin(BasePlugin):
             raise ValidationError(f"{where}: must map a name to a string")
         return dict(data)
 
-    def on_files(self, files, *, config):
+    def _promote_carve_files(self, files, *, config):
         """Promote Carve source files to documentation pages.
 
         Each `.crv` ``File`` is marked as a documentation page and
@@ -595,6 +637,15 @@ class CarvePlugin(BasePlugin):
                 # `--dirty` compares the page's own time stamp, not its includes'.
                 file.is_modified = lambda: True  # type: ignore[method-assign]
         return files
+
+    # MkDocs recommends -100 for the last handler, and this one looks at the result.
+    @event_priority(-200)
+    def _check_destinations(self, files, *, config):
+        """Check the destinations once other plugins have added their pages."""
+        _drop_conflicting_pages(files, config)
+        return files
+
+    on_files = CombinedEvent(_promote_carve_files, _check_destinations)
 
     # After every other plugin, since one of them may return another page.
     @event_priority(-200)
