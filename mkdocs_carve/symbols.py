@@ -188,6 +188,14 @@ def _freeze(value: Any) -> Any:
     return value
 
 
+def _points(entry: Any) -> tuple[str, str]:
+    """The codepoints that name an image file, and those of the character itself."""
+    if not isinstance(entry, Mapping):
+        return "", ""
+    asset = entry.get("unicode") or ""
+    return asset, entry.get("unicode_alt") or asset
+
+
 def _character(unicode_points: str) -> str:
     return "".join(chr(int(point, 16)) for point in unicode_points.split("-"))
 
@@ -239,17 +247,17 @@ def emoji_map(
     cdn = _cdn()
     out: dict[str, str] = {}
     for shortname, entry in emoji.items():
-        points = entry.get("unicode") if isinstance(entry, Mapping) else None
-        if not points:
+        asset, text = _points(entry)
+        if not asset:
             continue
-        out[shortname.strip(":")] = _render(mode, shortname, points, cdn)
+        out[shortname.strip(":")] = _render(mode, shortname, asset, text, cdn)
 
     for alias, target in aliases.items():
         entry = emoji.get(target)
-        points = entry.get("unicode") if isinstance(entry, Mapping) else None
-        if not points:
+        asset, text = _points(entry)
+        if not asset:
             continue
-        out.setdefault(alias.strip(":"), _render(mode, alias, points, cdn))
+        out.setdefault(alias.strip(":"), _render(mode, alias, asset, text, cdn))
 
     if key is not None:
         if len(_CACHE) >= _CACHE_LIMIT:
@@ -258,13 +266,13 @@ def emoji_map(
     return out
 
 
-def _render(mode: str, shortname: str, points: str, cdn: str) -> str:
-    character = _character(points)
+def _render(mode: str, shortname: str, asset: str, text: str, cdn: str) -> str:
+    character = _character(text)
     if mode == "unicode":
         return character
     return (
         f'<img alt="{character}" class="twemoji"'
-        f' src="{cdn}{points}.svg" title="{shortname}" />'
+        f' src="{cdn}{asset}.svg" title="{shortname}" />'
     )
 
 
