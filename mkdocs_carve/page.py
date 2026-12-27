@@ -23,10 +23,12 @@ from mkdocs.utils import meta
 _HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 
 #: The attribute that names another file, per element.
-_URL_ATTRIBUTES = {
-    "a": ("href", re.compile(r'(?<=\shref=")[^"]*')),
-    "img": ("src", re.compile(r'(?<=\ssrc=")[^"]*')),
-}
+_URL_ATTRIBUTES = {"a": "href", "img": "src"}
+#: Read attribute by attribute, so text inside another value is never taken for the URL.
+_URL_VALUE = re.compile(
+    r"""(?P<head><(?:a|img)(?:\s+[^\s=>"']+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*?"""
+    r"""\s+(?:href|src)=")[^"]*"""
+)
 
 
 def read_source(page: Any, config: Any) -> None:
@@ -104,7 +106,7 @@ class _Outline(HTMLParser):
         if tag == "a" and values.get("name"):
             self.anchors.add(values["name"])
         if tag in _URL_ATTRIBUTES:
-            url = values.get(_URL_ATTRIBUTES[tag][0])
+            url = values.get(_URL_ATTRIBUTES[tag])
             if url in self._urls:
                 self.links.append((*self.getpos(), self.get_starttag_text() or "", url))
         if self._skipped:
@@ -191,10 +193,10 @@ def _resolve_links(
             continue
         if resolved == url:
             continue
-        pattern = _URL_ATTRIBUTES["a" if tag[1] in "aA" else "img"][1]
         start = starts[line_number - 1] + column
         value = html.escape(resolved)
-        parts += [content[end:start], pattern.sub(lambda _: value, tag, count=1)]
+        rewritten = _URL_VALUE.sub(lambda match: match["head"] + value, tag, count=1)
+        parts += [content[end:start], rewritten]
         end = start + len(tag)
     return "".join(parts) + content[end:]
 

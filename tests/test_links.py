@@ -104,6 +104,22 @@ def test_raw_html_and_wiki_links_are_left_alone(tmp_path):
     assert 'href="foo-bar"' in content
 
 
+def test_only_the_url_attribute_is_rewritten(tmp_path):
+    source = (
+        "[a](../about.crv)\n\n```=html\n"
+        """<a title='try href="../about.crv" here' href="../about.crv">x</a>\n```\n"""
+    )
+    content = _render(tmp_path, source, settings="      raw_html: true\n").content
+    assert """<a title='try href="../about.crv" here' href="../../about/">x</a>""" in content
+
+
+def test_a_link_to_a_name_with_reserved_characters_is_quoted(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "a#b%20c.crv").write_text("x\n", encoding="utf-8")
+    content = _render(tmp_path, "[x](../a%23b%2520c.crv#y)\n").content
+    assert 'href="../../a%23b%2520c/#y"' in content
+
+
 def test_an_included_link_resolves_from_the_page(tmp_path):
     (tmp_path / "frag.crv").write_text("[A](../about.crv)\n", encoding="utf-8")
     settings = SETTINGS + f"      includes: true\n      include_root: {tmp_path}\n"
