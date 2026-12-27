@@ -52,6 +52,7 @@ import os
 import posixpath
 import re
 from typing import Any, Dict, Optional
+from urllib.parse import quote
 
 import carve
 from mkdocs.config import config_options
@@ -318,8 +319,8 @@ def _carve_url(dest_uri: str, use_directory_urls: bool) -> str:
     """Compute the public URL from a destination URI, matching MkDocs' rule."""
     dirname, filename = posixpath.split(dest_uri)
     if use_directory_urls and filename == "index.html":
-        return (dirname or ".") + "/"
-    return dest_uri
+        return quote((dirname or ".") + "/")
+    return quote(dest_uri)
 
 
 class LintRules(config_options.BaseConfigOption):
@@ -556,6 +557,9 @@ class CarvePlugin(BasePlugin):
                 posixpath.join(file.dest_dir, dest_uri)
             )
             file.url = _carve_url(dest_uri, use_directory_urls)
+            if self._include_root:
+                # `--dirty` compares the page's own time stamp, not its includes'.
+                file.is_modified = lambda: True  # type: ignore[method-assign]
         return files
 
     def on_page_markdown(self, markdown, *, page, config, files):
