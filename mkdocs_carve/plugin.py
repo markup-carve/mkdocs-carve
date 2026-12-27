@@ -609,7 +609,7 @@ class CarvePlugin(BasePlugin):
         extensions, options = self._extension_settings
         abs_src_path = getattr(page.file, "abs_src_path", None)
         expand = bool(self._include_root and abs_src_path)
-        markdown = page_module.original_source(page, markdown, config)
+        markdown = page_module.original_source(page, markdown)
         self._replace_render(page, markdown, expand)
         if self.config["lint"]:
             self._lint(

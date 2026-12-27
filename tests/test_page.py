@@ -219,6 +219,20 @@ def test_a_source_from_another_plugin_is_used_as_given(tmp_path, on_disk):
     assert plugin.on_page_markdown("Other", page=page, config={}, files=None) == "<p>Other</p>"
 
 
+def test_a_read_hook_that_returns_nothing_changes_nothing(tmp_path):
+    (tmp_path / "hook.py").write_text(
+        "def on_page_read_source(page, config):\n    return None\n", encoding="utf-8"
+    )
+    page = _page(tmp_path, "title: Keep\n\nBody\n", extra="hooks: [hook.py]\n")
+    assert page.content == "<p>title: Keep</p>\n<p>Body</p>"
+    assert page.title == "My file"
+
+
+def test_an_authored_navigation_counts_as_text_before_the_heading(tmp_path):
+    source = '```=html\n<nav><a href="/">Start</a></nav>\n```\n\n= Later\n'
+    assert _page(tmp_path, source, options=CORE + "      raw_html: true\n").title == "My file"
+
+
 def test_lines_another_plugin_removed_from_the_source_stay_removed(tmp_path):
     (tmp_path / "hook.py").write_text(
         "def on_page_read_source(page, config):\n    return 'Body\\n'\n", encoding="utf-8"

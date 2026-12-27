@@ -33,16 +33,14 @@ def _newlines(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def original_source(page: Any, markdown: str, config: Any) -> str:
+def original_source(page: Any, markdown: str) -> str:
     """``markdown`` with the leading lines MkDocs took off the page put back.
 
     MkDocs strips YAML frontmatter, a leading run of ``Key: value`` lines and
     leading blank lines. Carve reads all three itself. The lines go in front of
     ``markdown``, so an edit another plugin made to the page is kept. A page
-    whose source may have come from another plugin is left alone.
+    whose source came from another plugin is left alone.
     """
-    if getattr(config.get("plugins"), "events", {}).get("page_read_source"):
-        return markdown
     try:
         source = _read(page.file)
     except (OSError, ValueError):  # only a plugin can have read such a page
@@ -51,6 +49,9 @@ def original_source(page: Any, markdown: str, config: Any) -> str:
         return markdown
     body, data = meta.get_data(source)
     if getattr(page, "markdown", None) != body:
+        return markdown
+    # Without its metadata the page was built from lines another plugin took off.
+    if any(page.meta.get(key) != value for key, value in data.items()):
         return markdown
     source = _newlines(source)
     prefix = source[: len(source) - len(_newlines(body))]
@@ -116,7 +117,7 @@ class _Outline(HTMLParser):
             self._open_heading(tag, values.get("id") or self._section)
         elif tag == "section":
             self._section = values.get("id")
-        elif tag == "nav":
+        elif tag == "nav" and values.get("class") and "aria-label" in values:
             self._skip(tag)
         else:
             self._leading = False
