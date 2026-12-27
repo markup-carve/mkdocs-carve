@@ -86,13 +86,8 @@ def test_two_drafts_are_no_conflict(tmp_path):
 
 @pytest.fixture()
 def case_ignored(monkeypatch):
-    """Let lookups treat paths that differ in case as one file."""
-    samefile = os.path.samefile
-
-    def same(first, second):
-        return first.lower() == second.lower() or samefile(first, second)
-
-    monkeypatch.setattr(plugin_module.os.path, "samefile", same)
+    """Let the file system take names that differ in case for one file."""
+    monkeypatch.setattr(plugin_module, "_touch", str.lower)
 
 
 @pytest.mark.parametrize(
@@ -114,17 +109,35 @@ def test_names_that_differ_in_case_conflict_where_case_is_ignored(
 
 
 def test_names_that_differ_in_case_are_kept_where_case_counts(tmp_path, monkeypatch):
-    monkeypatch.setattr(plugin_module, "_ignores_case", lambda path: False)
+    monkeypatch.setattr(plugin_module, "_touch", str)
     assert len(_written(_files(tmp_path, ["Topic.crv", "topic.md"]))) == 2
 
 
-def test_case_is_probed_on_the_nearest_existing_folder(tmp_path):
-    folder = tmp_path / "Site"
-    folder.mkdir()
-    ignored = (tmp_path / "sITE").exists()
-    assert plugin_module._ignores_case(str(folder)) is ignored
-    assert plugin_module._ignores_case(str(folder / "missing" / "deep")) is ignored
-    assert plugin_module._ignores_case(os.path.abspath(os.sep)) is False
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["Topic/index.html", "topic/index.html"],
+        ["\u0130.html", "i\u0307.html"],
+        ["\u03c3.html", "\u03c2.html"],
+        ["\u00e9.html", "e\u0301.html"],
+    ],
+)
+def test_the_file_system_decides_which_names_are_one_file(tmp_path, names):
+    first, second = (tmp_path / "own" / name for name in names)
+    first.parent.mkdir(parents=True)
+    first.touch()
+    one_file = second.exists()
+    written = plugin_module._written_files(names, str(tmp_path / "site" / "missing"))
+    assert (len(set(written.values())) == 1) is one_file
+    assert [p.name for p in tmp_path.iterdir()] == ["own"]
+
+
+def test_names_are_compared_as_written_where_nothing_can_be_created(tmp_path, monkeypatch):
+    def refuse(path):
+        raise PermissionError(path)
+
+    monkeypatch.setattr(plugin_module, "_touch", refuse)
+    assert plugin_module._written_files(["A", "a"], str(tmp_path)) == {"A": "A", "a": "a"}
 
 
 def _preview(tmp_path, names, drafts, command="serve"):
@@ -147,32 +160,23 @@ def _warnings(caplog):
 
 
 @pytest.mark.parametrize(
-    "names,drafts,shown,replaced,destination",
+    "names,drafts,destination",
     [
-        (["topic.md", "topic.crv"], "topic.md", "topic.md", "topic.crv", "topic/index.html"),
-        (["topic.md", "topic.crv"], "topic.crv", "topic.md", "topic.crv", "topic/index.html"),
-        (["topic.md", "topic.crv"], "topic.*", "topic.md", "topic.crv", "topic/index.html"),
-        (["README.crv", "index.crv"], "index.crv", "index.crv", "README.crv", "index.html"),
-        (
-            ["topic.crv", "topic/index.html"],
-            "topic.crv",
-            "topic.crv",
-            "topic/index.html",
-            "topic/index.html",
-        ),
+        (["topic.md", "topic.crv"], "topic.md", "topic/index.html"),
+        (["topic.md", "topic.crv"], "topic.crv", "topic/index.html"),
+        (["topic.md", "topic.crv"], "topic.*", "topic/index.html"),
+        (["README.crv", "index.crv"], "index.crv", "index.html"),
+        (["topic.crv", "topic/index.html"], "topic.crv", "topic/index.html"),
     ],
 )
 def test_a_preview_names_the_page_a_draft_conflicts_with(
-    tmp_path, caplog, names, drafts, shown, replaced, destination
+    tmp_path, caplog, names, drafts, destination
 ):
     site = _preview(tmp_path, names, drafts)
-    message = (
-        f"mkdocs_carve: '{shown}' replaces '{replaced}' in this preview, because drafts are "
-        f"built too and both are written to '{destination}'. Rename one of them, or leave it "
-        "out with exclude_docs."
-    )
-    assert _warnings(caplog) == [message]
-    assert f"from {shown}" in (site / destination).read_text(encoding="utf-8")
+    (message,) = _warnings(caplog)
+    assert all(f"'{name}'" in message for name in names)
+    assert f"are written to '{destination}' in this preview" in message
+    assert (site / destination).is_file()
 
 
 def test_a_preview_without_drafts_does_not_warn(tmp_path, caplog):

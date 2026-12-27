@@ -53,7 +53,9 @@ import json
 import os
 import posixpath
 import re
-from typing import Any, Dict, Optional
+import tempfile
+import unicodedata
+from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 import carve
@@ -356,19 +358,52 @@ def _is_readme_beside_index(readme: Any, index: Any) -> bool:
     return stems == [posixpath.join(folder, "README"), posixpath.join(folder, "index")]
 
 
-def _ignores_case(path: str) -> bool:
-    """Whether the file system holding ``path``, which need not exist yet, ignores case."""
-    path = os.path.abspath(path)
-    while True:
-        parent, name = os.path.split(path)
-        if not name:
-            return False
-        if name.swapcase() != name and os.path.exists(path):
-            try:
-                return os.path.samefile(path, os.path.join(parent, name.swapcase()))
-            except OSError:
-                return False
-        path = parent
+def _touch(path: str) -> Any:
+    """Create the file if it is missing, and return what identifies it on its file system."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8"):
+        pass
+    found = os.stat(path)
+    return found.st_dev, found.st_ino
+
+
+def _written_files(names: List[str], site_dir: str) -> Dict[str, Any]:
+    """Map each destination to the file it names below ``site_dir``.
+
+    Only the file system knows whether it takes two spellings for one name, so
+    this creates them in a temporary folder there.
+    """
+    folder = os.path.abspath(site_dir)
+    while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    try:
+        with tempfile.TemporaryDirectory(prefix=".mkdocs-carve-", dir=folder) as probe:
+            return {name: _touch(os.path.join(probe, name)) for name in names}
+    except OSError:
+        return {name: name for name in names}
+
+
+def _files_by_destination(files: Any, site_dir: str) -> List[List[Any]]:
+    """The files that share a destination with a Carve page, that page included."""
+    similar: Dict[str, List[Any]] = {}
+    for file in files:
+        key = unicodedata.normalize("NFD", file.dest_uri).casefold()
+        similar.setdefault(unicodedata.normalize("NFD", key), []).append(file)
+    groups: List[List[Any]] = []
+    for candidates in similar.values():
+        names = list(dict.fromkeys(f.dest_uri for f in candidates))
+        if len(candidates) == 1 or not any(_is_carve_path(f.src_uri) for f in candidates):
+            continue
+        written = _written_files(names, site_dir) if len(names) > 1 else {names[0]: None}
+        shared: Dict[Any, List[Any]] = {}
+        for file in candidates:
+            shared.setdefault(written[file.dest_uri], []).append(file)
+        groups.extend(
+            group
+            for group in shared.values()
+            if len(group) > 1 and any(_is_carve_path(f.src_uri) for f in group)
+        )
+    return groups
 
 
 def _drop_conflicting_pages(files: Any, config: Any, preview: bool = False) -> None:
@@ -379,17 +414,12 @@ def _drop_conflicting_pages(files: Any, config: Any, preview: bool = False) -> N
     but stays in the list, where links to it are looked up. A preview also writes
     drafts, which must not stop it, so there a conflict is only a warning.
     """
-    key = str.lower if _ignores_case(config["site_dir"]) else str
-    claimed: Dict[str, Any] = {key(f.dest_uri): [] for f in files if _is_carve_path(f.src_uri)}
-    for file in files:
-        destination = key(file.dest_uri)
-        if destination in claimed:
-            claimed[destination].append(file)
-    if all(len(group) == 1 for group in claimed.values()):
+    groups = _files_by_destination(files, config["site_dir"])
+    if not groups:
         return
     # MkDocs applies `exclude_docs` to files from other plugins only after this hook.
     set_exclusions(files, config)
-    for group in claimed.values():
+    for group in groups:
         written = [f for f in group if f.inclusion.is_included()]
         for index in list(written):
             for readme in [f for f in written if _is_readme_beside_index(f, index)]:
@@ -408,18 +438,13 @@ def _drop_conflicting_pages(files: Any, config: Any, preview: bool = False) -> N
                 f"'{first.dest_uri}'. Rename one of them, or leave it out with exclude_docs."
             )
         if preview:
-            # MkDocs writes pages after static files, so the last page stays.
-            served = sorted(
-                (f for f in group if f.inclusion.is_in_serve()),
-                key=lambda f: f.is_documentation_page(),
-            )
-            for replaced in served[:-1]:
+            served = [f for f in group if f.inclusion.is_in_serve()]
+            if len(served) > 1:
                 log.warning(
-                    "'%s' replaces '%s' in this preview, because drafts are built too and both "
-                    "are written to '%s'. Rename one of them, or leave it out with exclude_docs.",
-                    served[-1].src_uri,
-                    replaced.src_uri,
-                    replaced.dest_uri,
+                    "%s are written to '%s' in this preview, because drafts are built too, so "
+                    "only one of them is shown. Rename one, or leave it out with exclude_docs.",
+                    " and ".join(f"'{f.src_uri}'" for f in served),
+                    served[0].dest_uri,
                 )
 
 

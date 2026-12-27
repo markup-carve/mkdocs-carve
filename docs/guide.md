@@ -388,8 +388,8 @@ or put them under an `include_root` outside `docs_dir`.
   are such a pair too. A `README` next to an `index` is left out with a warning
   instead, as MkDocs does for Markdown files.
   `mkdocs serve` also builds the pages under `draft_docs`: a draft that shares its
-  place with another page does not stop the preview, and a warning names the page
-  that is shown and the one it replaces.
+  place with another page does not stop the preview, and a warning names the files,
+  of which only one is shown.
 * The Carve file keeps its original `.crv` `src_uri`, so `nav`
   entries that reference `.crv` paths resolve without translation.
 * **`on_page_markdown`** converts the Carve source to an HTML fragment. The
