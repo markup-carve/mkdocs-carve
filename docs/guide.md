@@ -367,6 +367,9 @@ header as record 1.
 Under `mkdocs serve`, a change anywhere under the containment root triggers a
 rebuild, including a fragment that did not exist yet.
 
+With includes on, a `--dirty` build renders every Carve page again, since an
+unchanged page can include a changed file.
+
 Fragments living under `docs_dir` are still pages in their own right, since this
 plugin claims every `.crv` file. Keep them out of the built site with MkDocs'
 own [`exclude_docs`](https://www.mkdocs.org/user-guide/configuration/#exclude_docs),
