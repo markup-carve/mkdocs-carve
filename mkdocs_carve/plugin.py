@@ -23,10 +23,9 @@ Design notes
   single canonical key per file also avoids the double-build that an aliased
   extra key in the ``Files`` collection would cause.
 
-* Conversion happens in ``on_page_markdown``. MkDocs' Markdown step passes raw
-  HTML through untouched, so returning the converted Carve fragment there lets
-  the theme template wrap it. This is simpler than synthesizing a custom page
-  and renders identically through every theme.
+* Conversion happens in ``on_page_markdown``. MkDocs' Markdown step would read
+  Markdown syntax in the converted fragment, so the page's own ``render`` is
+  replaced for a Carve page. See ``mkdocs_carve.page``.
 
 * The symbol map that turns `:smile:` into an emoji is resolved once, in
   ``on_config``, and never per page. That is a cost decision - the emoji table
@@ -49,6 +48,7 @@ from __future__ import annotations
 
 import bisect
 import codecs
+import functools
 import json
 import os
 import posixpath
@@ -60,8 +60,10 @@ import carve
 from markdown.util import parseBoolValue
 from mkdocs.config import config_options
 from mkdocs.config.base import ValidationError
-from mkdocs.plugins import BasePlugin, get_plugin_logger
+from mkdocs.plugins import BasePlugin, event_priority, get_plugin_logger
+from mkdocs.structure.pages import Page
 
+from mkdocs_carve import page as page_module
 from mkdocs_carve import symbols as symbols_module
 
 log = get_plugin_logger(__name__)
@@ -594,11 +596,20 @@ class CarvePlugin(BasePlugin):
                 file.is_modified = lambda: True  # type: ignore[method-assign]
         return files
 
+    # After every other plugin, since one of them may return another page.
+    @event_priority(-200)
+    def on_pre_page(self, page, *, config, files):
+        """Read a Carve page without MkDocs' own metadata syntax."""
+        own_reader = getattr(page.read_source, "__func__", None) is not Page.read_source
+        if _is_carve_path(getattr(page.file, "src_uri", "") or "") and not own_reader:
+            page.read_source = functools.partial(page_module.read_source, page)
+        return page
+
     def on_page_markdown(self, markdown, *, page, config, files):
         """Convert Carve source to HTML before the Markdown step runs.
 
-        Returned HTML is passed through untouched by MkDocs' Markdown renderer,
-        so the theme template wraps it like normal page content.
+        The page gets a ``render`` of its own, so the returned HTML reaches the
+        theme template without a Markdown pass.
         """
         src_uri = getattr(page.file, "src_uri", "") or ""
         if not _is_carve_path(src_uri):
@@ -608,6 +619,8 @@ class CarvePlugin(BasePlugin):
         extensions, options = self._extension_settings
         abs_src_path = getattr(page.file, "abs_src_path", None)
         expand = bool(self._include_root and abs_src_path)
+        markdown = getattr(page, "carve_head", "") + markdown
+        self._replace_render(page, markdown, expand)
         if self.config["lint"]:
             self._lint(
                 markdown,
@@ -637,6 +650,16 @@ class CarvePlugin(BasePlugin):
         )
         self._report(result, src_uri)
         return result["output"]
+
+    def _replace_render(self, page: Any, source: str, expand: bool) -> None:
+        """Let ``page`` keep its converted HTML instead of running Markdown on it."""
+        names, _ = self._extension_settings or (None, None)
+        settings: Dict[str, Any] = {"extensions": engine_extensions(names)}
+        if expand:
+            file = os.path.relpath(page.file.abs_src_path, self._include_root)
+            settings["includes"] = {"root": self._include_root, "file": file.replace(os.sep, "/")}
+        ids = page_module.heading_ids(carve.parse(source, settings, positions=False)["tree"])
+        page.render = functools.partial(page_module.render, page, ids, self.config["heading_shift"])
 
     def _lint(
         self,
