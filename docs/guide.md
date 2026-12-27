@@ -382,6 +382,9 @@ or put them under an `include_root` outside `docs_dir`.
   applies to Markdown (driven by the file stem and `use_directory_urls`). This
   handles `index` pages, `README` files, nested folders, and both
   `use_directory_urls: true` and `false` modes without hand-rolled path logic.
+* Two files that would be written to the same place, such as `topic.md` and
+  `topic.crv`, stop the build with an error naming both. A `README` next to an
+  `index` is left out with a warning instead, as MkDocs does for Markdown files.
 * The Carve file keeps its original `.crv` `src_uri`, so `nav`
   entries that reference `.crv` paths resolve without translation.
 * **`on_page_markdown`** converts the Carve source to an HTML fragment. The

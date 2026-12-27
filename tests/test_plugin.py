@@ -38,7 +38,7 @@ def _run_on_files(files_list, use_directory_urls, site_dir, plugin=None):
     plugin = plugin or CarvePlugin()
     plugin.load_config({})  # apply config_scheme defaults
     config = {"use_directory_urls": use_directory_urls, "site_dir": site_dir}
-    return plugin.on_files(Files(files_list), config=config)
+    return plugin._promote_carve_files(Files(files_list), config=config)
 
 
 @pytest.fixture()
@@ -179,7 +179,7 @@ def test_plugin_custom_extensions_config(dirs):
     plugin = CarvePlugin()
     plugin.load_config({"extensions": ["math_block"]})
     config = {"use_directory_urls": True, "site_dir": site}
-    plugin.on_files(Files([f]), config=config)
+    plugin._promote_carve_files(Files([f]), config=config)
     page = SimpleNamespace(file=f)
     out = plugin.on_page_markdown(
         "```math\nx^2\n```\n", page=page, config={}, files=None
@@ -442,7 +442,7 @@ def test_raw_html_setting_passes_it_through(dirs):
     plugin = CarvePlugin()
     plugin.load_config({"raw_html": True})
     plugin.on_config({"docs_dir": docs})
-    plugin.on_files(Files([f]), config={"use_directory_urls": True, "site_dir": site})
+    plugin._promote_carve_files(Files([f]), config={"use_directory_urls": True, "site_dir": site})
     out = plugin.on_page_markdown(RAW, page=SimpleNamespace(file=f), config={}, files=None)
     assert '<div class="x">raw</div>' in out
 
