@@ -47,6 +47,8 @@ Design notes
 
 from __future__ import annotations
 
+import bisect
+import codecs
 import json
 import os
 import posixpath
@@ -238,10 +240,16 @@ def convert_carve_with_includes(
         for d in result.get("diagnostics", [])
         if d["code"].startswith("include-") and d.get("channel") == "parse"
     ]
+    suppressed = result.get("suppressedDiagnostics", 0)
+    if suppressed:
+        # The render's count also holds losses that have nothing to do with includes.
+        settings = {"extensions": engine_extensions(extensions), "includes": options["includes"]}
+        parsed = carve.parse(source, settings, diagnostics=True, positions=False)
+        suppressed = parsed.get("suppressedDiagnostics", 0)
     return {
         "output": result["html"],
         "warnings": warnings,
-        "suppressed_warnings": result.get("suppressedDiagnostics", 0),
+        "suppressed_warnings": suppressed,
     }
 
 
@@ -261,10 +269,23 @@ def _user_spelling(message: str, options: Optional[Dict[str, Dict[str, Any]]]) -
     return message
 
 
-def position(text: str, offset: int) -> tuple[int, int]:
-    """A 1-based line and character column for a UTF-8 byte offset in ``text``."""
-    before = text.encode("utf-8")[: max(offset, 0)].decode("utf-8", errors="ignore")
-    return before.count("\n") + 1, len(before) - (before.rfind("\n") + 1) + 1
+class SourceIndex:
+    """Line and column lookups in one source, by UTF-8 byte offset."""
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+        self._starts = [0]
+        for line in data.split(b"\n"):
+            self._starts.append(self._starts[-1] + len(line) + 1)
+
+    def position(self, offset: int) -> tuple[int, int]:
+        """The 1-based line and character column of ``offset``."""
+        offset = max(offset, 0)
+        line = bisect.bisect_right(self._starts, offset, hi=len(self._starts) - 1)
+        before = self._data[self._starts[line - 1] : offset]
+        if line == 1:
+            before = before.removeprefix(codecs.BOM_UTF8)
+        return line, len(before.decode("utf-8", errors="ignore")) + 1
 
 
 def split_extensions(
@@ -629,6 +650,7 @@ class CarvePlugin(BasePlugin):
         if source_path is not None:
             source_path = source_path.replace(os.sep, "/")
             options["includes"] = {"root": self._include_root, "file": source_path}
+        sources: Dict[str, SourceIndex] = {}
         for warning in carve.lint(source, options)["diagnostics"]:
             origin = warning.get("file")
             if source_path is not None and warning["code"].startswith("include-"):
@@ -636,19 +658,17 @@ class CarvePlugin(BasePlugin):
             # The engine accepts parse-channel ids in `rules` but still emits them.
             if rules.get(warning["code"]) == "off":
                 continue
-            text = source
-            if origin and origin != source_path:
-                with open(
-                    os.path.join(self._include_root, origin), encoding="utf-8"
-                ) as handle:
-                    text = handle.read()
+            included = origin if origin != source_path else None
+            key = included or ""
+            if key not in sources:
+                sources[key] = SourceIndex(self._included_bytes(key) if key else source.encode())
             offset = warning.get("range", {}).get("startOffset", 0)
-            line, column = position(text, offset)
-            if text is not source:
+            line, column = sources[key].position(offset)
+            if included:
                 log.warning(
                     "%s: %s:%d:%d: %s: %s",
                     src_uri,
-                    origin,
+                    included,
                     line,
                     column,
                     warning["code"],
@@ -658,6 +678,10 @@ class CarvePlugin(BasePlugin):
             log.warning(
                 "%s:%d:%d: %s: %s", src_uri, line, column, warning["code"], warning["message"]
             )
+
+    def _included_bytes(self, origin: str) -> bytes:
+        with open(os.path.join(self._include_root or "", origin), "rb") as handle:
+            return handle.read()
 
     def _report(self, result: Dict[str, Any], src_uri: str) -> None:
         """Log what expansion degraded, located on the page that asked for it."""
