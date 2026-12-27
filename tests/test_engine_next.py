@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import os
-import tempfile
 from types import SimpleNamespace
 
 import carve
@@ -42,8 +41,8 @@ def _render(plugin, docs_dir, src_uri, source):
     return plugin.on_page_markdown(source, page=page, config={}, files=None)
 
 
-def _lint_messages(caplog, source):
-    docs = tempfile.mkdtemp(prefix="carve-next-")
+def _lint_messages(tmp_path, caplog, source):
+    docs = str(tmp_path)
     with caplog.at_level(logging.WARNING):
         _render(_plugin(docs, lint=True), docs, "page.crv", source)
     return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
@@ -65,27 +64,27 @@ def test_glued_alignment_is_cell_text():
     assert "&gt; Price</th>" in convert_carve(source)
 
 
-def test_braced_alignment_is_lint_clean(caplog):
-    assert not _lint_messages(caplog, "|={>} Price |= Name |\n| 1 | a |\n")
+def test_braced_alignment_is_lint_clean(tmp_path, caplog):
+    assert not _lint_messages(tmp_path, caplog, "|={>} Price |= Name |\n| 1 | a |\n")
 
 
 # --- thematic breaks (markup-carve/carve#4973) ------------------------------
 
 
-def test_a_style_rule_is_off_by_default(caplog):
+def test_a_style_rule_is_off_by_default(tmp_path, caplog):
     # markup-carve/carve#8308: style lint rules are opt-in since 0.2.3.
-    assert not _lint_messages(caplog, "= A\n\n# B\n")
+    assert not _lint_messages(tmp_path, caplog, "= A\n\n# B\n")
 
 
-def test_the_canonical_thematic_break_is_lint_clean(caplog):
-    assert not _lint_messages(caplog, "a\n\n***\n\nb\n")
+def test_the_canonical_thematic_break_is_lint_clean(tmp_path, caplog):
+    assert not _lint_messages(tmp_path, caplog, "a\n\n***\n\nb\n")
 
 
 # --- CSV and TSV table includes ---------------------------------------------
 
 
-def test_table_include_selects_rows_and_columns(caplog):
-    docs = tempfile.mkdtemp(prefix="carve-next-")
+def test_table_include_selects_rows_and_columns(tmp_path, caplog):
+    docs = str(tmp_path)
     with open(os.path.join(docs, "plans.csv"), "w", encoding="utf-8") as handle:
         handle.write("Plan,Seats,Price\nFree,1,0\nTeam,10,20\nCorp,100,90\n")
     source = '{table}\n{{ plans.csv @code:csv @rows:3-4 @cols:"Price,Plan" }}\n'

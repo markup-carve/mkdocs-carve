@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import tempfile
 from types import SimpleNamespace
 
 import pytest
@@ -15,9 +14,9 @@ from mkdocs.structure.files import File
 from mkdocs_carve.plugin import CarvePlugin
 
 @pytest.fixture()
-def site():
+def site(tmp_path):
     """A docs tree with a fragment inside the root and a file outside it."""
-    base = tempfile.mkdtemp(prefix="carve-inc-")
+    base = str(tmp_path)
     docs = os.path.join(base, "docs")
     os.makedirs(os.path.join(docs, "sub"))
     os.makedirs(os.path.join(base, "outside"))
