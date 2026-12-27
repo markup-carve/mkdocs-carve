@@ -12,6 +12,8 @@ MkDocs plugin for `.crv` documentation pages, using the released Carve 0.2 engin
 pip install mkdocs-carve
 ```
 
+Requires MkDocs 1.6 or later.
+
 ## Usage
 
 ```yaml
