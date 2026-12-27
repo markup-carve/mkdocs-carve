@@ -241,8 +241,8 @@ def test_unicode_mode_agrees_with_a_markdown_page(name, index):
     assert emoji_map("unicode", factory).get(name, f":{name}:") == expected
 
 
-@pytest.mark.parametrize("remove", [True, False])
-def test_the_variation_selector_setting_of_the_site_counts(tmp_path, remove):
+@pytest.mark.parametrize("setting,remove", [("true", 1), ("false", 0), ("'on'", 1), ("'off'", 0)])
+def test_the_variation_selector_setting_of_the_site_counts(tmp_path, setting, remove):
     from mkdocs.config import load_config
 
     (tmp_path / "docs").mkdir()
@@ -250,7 +250,7 @@ def test_the_variation_selector_setting_of_the_site_counts(tmp_path, remove):
         "site_name: t\nplugins:\n  - carve:\n      emoji: unicode\n"
         "markdown_extensions:\n  - pymdownx.emoji:\n"
         "      emoji_index: !!python/name:pymdownx.emoji.gemoji\n"
-        f"      remove_variation_selector: {str(remove).lower()}\n",
+        f"      remove_variation_selector: {setting}\n",
         encoding="utf-8",
     )
     config = load_config(str(tmp_path / "mkdocs.yml"))
