@@ -393,7 +393,8 @@ or put them under an `include_root` outside `docs_dir`.
   the `toc_depth` of the `toc` Markdown extension limits the table.
 * Links and images resolve as they do on a Markdown page: write the path of the
   source file, such as `[About](../about.crv)`, and the page gets the URL MkDocs
-  built for it. A target that does not exist is reported at the info level.
+  built for it. A target that does not exist is reported under MkDocs'
+  own `validation` settings, so it can fail a strict build.
   A link in an included fragment resolves from the page that includes it. URLs in
   raw HTML and in `symbols` stay as written, unless a Carve link on the same page
   has the same URL.
