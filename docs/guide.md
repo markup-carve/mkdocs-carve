@@ -367,6 +367,9 @@ header as record 1.
 Under `mkdocs serve`, a change anywhere under the containment root triggers a
 rebuild, including a fragment that did not exist yet.
 
+With includes on, a `--dirty` build renders every Carve page again, since an
+unchanged page can include a changed file.
+
 Fragments living under `docs_dir` are still pages in their own right, since this
 plugin claims every `.crv` file. Keep them out of the built site with MkDocs'
 own [`exclude_docs`](https://www.mkdocs.org/user-guide/configuration/#exclude_docs),
@@ -379,6 +382,9 @@ or put them under an `include_root` outside `docs_dir`.
   applies to Markdown (driven by the file stem and `use_directory_urls`). This
   handles `index` pages, `README` files, nested folders, and both
   `use_directory_urls: true` and `false` modes without hand-rolled path logic.
+* Two pages that would be written to the same file, such as `topic.md` and
+  `topic.crv`, stop the build with an error naming both. A `README` next to an
+  `index` is left out with a warning instead, as MkDocs does for Markdown files.
 * The Carve file keeps its original `.crv` `src_uri`, so `nav`
   entries that reference `.crv` paths resolve without translation.
 * **`on_page_markdown`** converts the Carve source to an HTML fragment. MkDocs'

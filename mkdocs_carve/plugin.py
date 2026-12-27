@@ -52,10 +52,12 @@ import os
 import posixpath
 import re
 from typing import Any, Dict, Optional
+from urllib.parse import quote
 
 import carve
 from mkdocs.config import config_options
 from mkdocs.config.base import ValidationError
+from mkdocs.exceptions import PluginError
 from mkdocs.plugins import BasePlugin, get_plugin_logger
 
 from mkdocs_carve import symbols as symbols_module
@@ -318,8 +320,51 @@ def _carve_url(dest_uri: str, use_directory_urls: bool) -> str:
     """Compute the public URL from a destination URI, matching MkDocs' rule."""
     dirname, filename = posixpath.split(dest_uri)
     if use_directory_urls and filename == "index.html":
-        return (dirname or ".") + "/"
-    return dest_uri
+        return quote((dirname or ".") + "/")
+    return quote(dest_uri)
+
+
+def _is_readme_beside_index(readme: Any, index: Any) -> bool:
+    folder = posixpath.dirname(index.src_uri)
+    stems = [posixpath.splitext(f.src_uri)[0] for f in (readme, index)]
+    return stems == [posixpath.join(folder, "README"), posixpath.join(folder, "index")]
+
+
+def _loser(first: Any, second: Any) -> Any:
+    """The one of two pages with the same destination that leaves the site.
+
+    MkDocs settles this between Markdown files before the plugin promotes the
+    Carve ones: an excluded file gives way, and a README gives way to an index.
+    """
+    for file, other in ((first, second), (second, first)):
+        if file.inclusion.is_excluded():
+            return file
+        if not other.inclusion.is_excluded() and _is_readme_beside_index(file, other):
+            log.warning(
+                "Excluding '%s' from the site because it conflicts with '%s'.",
+                file.src_uri,
+                other.src_uri,
+            )
+            return file
+    raise PluginError(
+        f"carve: '{first.src_uri}' and '{second.src_uri}' would both be written to "
+        f"'{first.dest_uri}'. Rename one of them, or leave it out with exclude_docs."
+    )
+
+
+def _drop_conflicting_pages(files: Any) -> None:
+    """Keep one page per destination, for the destinations a Carve page claims."""
+    pages: Dict[str, Any] = {}
+    for file in list(files):
+        if not file.is_documentation_page():
+            continue
+        kept = pages.setdefault(file.dest_uri, file)
+        if kept is file or not (_is_carve_path(kept.src_uri) or _is_carve_path(file.src_uri)):
+            continue
+        loser = _loser(kept, file)
+        files.remove(loser)
+        if loser is kept:
+            pages[file.dest_uri] = file
 
 
 class LintRules(config_options.BaseConfigOption):
@@ -556,6 +601,10 @@ class CarvePlugin(BasePlugin):
                 posixpath.join(file.dest_dir, dest_uri)
             )
             file.url = _carve_url(dest_uri, use_directory_urls)
+            if self._include_root:
+                # `--dirty` compares the page's own time stamp, not its includes'.
+                file.is_modified = lambda: True  # type: ignore[method-assign]
+        _drop_conflicting_pages(files)
         return files
 
     def on_page_markdown(self, markdown, *, page, config, files):
