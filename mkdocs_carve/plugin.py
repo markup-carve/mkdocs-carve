@@ -658,8 +658,10 @@ class CarvePlugin(BasePlugin):
         if expand:
             file = os.path.relpath(page.file.abs_src_path, self._include_root)
             settings["includes"] = {"root": self._include_root, "file": file.replace(os.sep, "/")}
-        ids = page_module.heading_ids(carve.parse(source, settings, positions=False)["tree"])
-        page.render = functools.partial(page_module.render, page, ids, self.config["heading_shift"])
+        tree = carve.parse(source, settings, positions=False)["tree"]
+        page.render = functools.partial(
+            page_module.render, page, self.config["heading_shift"], *page_module.outline_of(tree)
+        )
 
     def _lint(
         self,
