@@ -384,6 +384,13 @@ or put them under an `include_root` outside `docs_dir`.
   `use_directory_urls: true` and `false` modes without hand-rolled path logic.
 * The Carve file keeps its original `.crv` `src_uri`, so `nav`
   entries that reference `.crv` paths resolve without translation.
-* **`on_page_markdown`** converts the Carve source to an HTML fragment. MkDocs'
-  Markdown step passes raw HTML through untouched, so the theme template wraps
-  the converted output like any normal page.
+* **`on_page_markdown`** converts the Carve source to an HTML fragment. The
+  Markdown step is skipped for a Carve page, so the theme template receives the
+  engine's HTML unchanged.
+* The page title and the theme's table of contents come from the Carve headings,
+  as they do from Markdown headings: a page that opens with a first-level
+  heading takes its title from it unless `nav` or the frontmatter names one, and
+  the `toc_depth` of the `toc` Markdown extension limits the table.
+* YAML frontmatter between `---` lines is page metadata, as on a Markdown page.
+  A leading `Key: value` line without them is ordinary text in Carve and stays on
+  the page.
