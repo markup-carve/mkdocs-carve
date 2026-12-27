@@ -240,6 +240,22 @@ def test_a_plugin_may_change_the_metadata(tmp_path):
     assert page.title == "Set"
 
 
+@pytest.mark.parametrize(
+    "hook,expected",
+    [
+        ("    return Page(None, page.file, config)\n", "<p>title: Keep</p>\n<p>Body</p>"),
+        ("    page.read_source = lambda config: vars(page).update(markdown='Mine')\n", "<p>Mine</p>"),
+    ],
+)
+def test_a_page_another_plugin_prepared(tmp_path, hook, expected):
+    (tmp_path / "hook.py").write_text(
+        f"from mkdocs.structure.pages import Page\n\n\ndef on_pre_page(page, config, files):\n{hook}",
+        encoding="utf-8",
+    )
+    page = _page(tmp_path, "title: Keep\n\nBody\n", extra="hooks: [hook.py]\n")
+    assert page.content == expected
+
+
 def test_front_matter_from_a_read_hook_is_metadata(tmp_path):
     (tmp_path / "hook.py").write_text(
         "def on_page_read_source(page, config):\n    return '---\\ntitle: Hello\\n---\\nBody\\n'\n",

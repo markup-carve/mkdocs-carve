@@ -60,7 +60,8 @@ import carve
 from markdown.util import parseBoolValue
 from mkdocs.config import config_options
 from mkdocs.config.base import ValidationError
-from mkdocs.plugins import BasePlugin, get_plugin_logger
+from mkdocs.plugins import BasePlugin, event_priority, get_plugin_logger
+from mkdocs.structure.pages import Page
 
 from mkdocs_carve import page as page_module
 from mkdocs_carve import symbols as symbols_module
@@ -595,9 +596,12 @@ class CarvePlugin(BasePlugin):
                 file.is_modified = lambda: True  # type: ignore[method-assign]
         return files
 
+    # After every other plugin, since one of them may return another page.
+    @event_priority(-200)
     def on_pre_page(self, page, *, config, files):
         """Read a Carve page without MkDocs' own metadata syntax."""
-        if _is_carve_path(getattr(page.file, "src_uri", "") or ""):
+        own_reader = getattr(page.read_source, "__func__", None) is not Page.read_source
+        if _is_carve_path(getattr(page.file, "src_uri", "") or "") and not own_reader:
             page.read_source = functools.partial(page_module.read_source, page)
         return page
 
