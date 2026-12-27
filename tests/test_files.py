@@ -13,6 +13,8 @@ from mkdocs.config import load_config
 from mkdocs.exceptions import PluginError
 from mkdocs.structure.files import File, get_files
 
+from mkdocs_carve import plugin as plugin_module
+
 
 def _files(tmp_path, names, extra=""):
     for name in names:
@@ -82,6 +84,49 @@ def test_two_drafts_are_no_conflict(tmp_path):
     assert _written(_files(tmp_path, ["topic.md", "topic.crv"], "draft_docs: topic.*\n")) == []
 
 
+@pytest.fixture()
+def case_ignored(monkeypatch):
+    """Let lookups treat paths that differ in case as one file."""
+    samefile = os.path.samefile
+
+    def same(first, second):
+        return first.lower() == second.lower() or samefile(first, second)
+
+    monkeypatch.setattr(plugin_module.os.path, "samefile", same)
+
+
+@pytest.mark.parametrize(
+    "names,extra",
+    [
+        (["Topic.crv", "topic.md"], ""),
+        (["Topic.crv", "topic.md"], FLAT),
+        (["Topic.md", "topic.crv"], ""),
+        (["Topic.crv", "topic/index.crv"], ""),
+        (["Topic.crv", "topic/index.html"], ""),
+    ],
+)
+def test_names_that_differ_in_case_conflict_where_case_is_ignored(
+    tmp_path, case_ignored, names, extra
+):
+    with pytest.raises(PluginError, match="would both be written to") as caught:
+        _files(tmp_path, names, extra)
+    assert all(f"'{name}'" in str(caught.value) for name in names)
+
+
+def test_names_that_differ_in_case_are_kept_where_case_counts(tmp_path, monkeypatch):
+    monkeypatch.setattr(plugin_module, "_ignores_case", lambda path: False)
+    assert len(_written(_files(tmp_path, ["Topic.crv", "topic.md"]))) == 2
+
+
+def test_case_is_probed_on_the_nearest_existing_folder(tmp_path):
+    folder = tmp_path / "Site"
+    folder.mkdir()
+    ignored = (tmp_path / "sITE").exists()
+    assert plugin_module._ignores_case(str(folder)) is ignored
+    assert plugin_module._ignores_case(str(folder / "missing" / "deep")) is ignored
+    assert plugin_module._ignores_case(os.path.abspath(os.sep)) is False
+
+
 def _preview(tmp_path, names, drafts, command="serve"):
     """Run the build of `mkdocs serve`, and return the site directory."""
     for name in names:
@@ -121,11 +166,12 @@ def test_a_preview_names_the_page_a_draft_conflicts_with(
     tmp_path, caplog, names, drafts, shown, replaced, destination
 ):
     site = _preview(tmp_path, names, drafts)
-    assert _warnings(caplog) == [
+    message = (
         f"mkdocs_carve: '{shown}' replaces '{replaced}' in this preview, because drafts are "
         f"built too and both are written to '{destination}'. Rename one of them, or leave it "
         "out with exclude_docs."
-    ]
+    )
+    assert _warnings(caplog) == [message]
     assert f"from {shown}" in (site / destination).read_text(encoding="utf-8")
 
 

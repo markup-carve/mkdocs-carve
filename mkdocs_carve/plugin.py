@@ -356,6 +356,21 @@ def _is_readme_beside_index(readme: Any, index: Any) -> bool:
     return stems == [posixpath.join(folder, "README"), posixpath.join(folder, "index")]
 
 
+def _ignores_case(path: str) -> bool:
+    """Whether the file system holding ``path``, which need not exist yet, ignores case."""
+    path = os.path.abspath(path)
+    while True:
+        parent, name = os.path.split(path)
+        if not name:
+            return False
+        if name.swapcase() != name and os.path.exists(path):
+            try:
+                return os.path.samefile(path, os.path.join(parent, name.swapcase()))
+            except OSError:
+                return False
+        path = parent
+
+
 def _drop_conflicting_pages(files: Any, config: Any, preview: bool = False) -> None:
     """Make sure that no other file takes the place of a Carve page.
 
@@ -364,10 +379,12 @@ def _drop_conflicting_pages(files: Any, config: Any, preview: bool = False) -> N
     but stays in the list, where links to it are looked up. A preview also writes
     drafts, which must not stop it, so there a conflict is only a warning.
     """
-    claimed: Dict[str, Any] = {f.dest_uri: [] for f in files if _is_carve_path(f.src_uri)}
+    key = str.lower if _ignores_case(config["site_dir"]) else str
+    claimed: Dict[str, Any] = {key(f.dest_uri): [] for f in files if _is_carve_path(f.src_uri)}
     for file in files:
-        if file.dest_uri in claimed:
-            claimed[file.dest_uri].append(file)
+        destination = key(file.dest_uri)
+        if destination in claimed:
+            claimed[destination].append(file)
     if all(len(group) == 1 for group in claimed.values()):
         return
     # MkDocs applies `exclude_docs` to files from other plugins only after this hook.
