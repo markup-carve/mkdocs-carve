@@ -24,11 +24,12 @@ _HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 
 #: The attribute that names another file, per element.
 _URL_ATTRIBUTES = {"a": "href", "img": "src"}
-#: Read attribute by attribute, so text inside another value is never taken for the URL.
-_URL_VALUE = re.compile(
-    r"""(?P<head><(?:a|img)(?:\s+[^\s=>"']+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*?"""
-    r"""\s+(?:href|src)=")[^"]*"""
-)
+#: What precedes the URL in a tag the way the engine writes one. Raw HTML in any
+#: other notation does not match and stays as written.
+_BEFORE_URL = {
+    tag: re.compile(rf'<{tag}(?: [^\s=>"\']+(?:="[^"]*")?)*? {name}="(?=[^"]*")')
+    for tag, name in _URL_ATTRIBUTES.items()
+}
 
 
 def read_source(page: Any, config: Any) -> None:
@@ -193,11 +194,12 @@ def _resolve_links(
             continue
         if resolved == url:
             continue
-        start = starts[line_number - 1] + column
-        value = html.escape(resolved)
-        rewritten = _URL_VALUE.sub(lambda match: match["head"] + value, tag, count=1)
-        parts += [content[end:start], rewritten]
-        end = start + len(tag)
+        before = _BEFORE_URL["img" if tag.startswith("<img") else "a"].match(tag)
+        if before is None:
+            continue
+        start = starts[line_number - 1] + column + before.end()
+        parts += [content[end:start], html.escape(resolved)]
+        end = start + tag.index('"', before.end()) - before.end()
     return "".join(parts) + content[end:]
 
 

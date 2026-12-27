@@ -104,13 +104,25 @@ def test_raw_html_and_wiki_links_are_left_alone(tmp_path):
     assert 'href="foo-bar"' in content
 
 
-def test_only_the_url_attribute_is_rewritten(tmp_path):
-    source = (
-        "[a](../about.crv)\n\n```=html\n"
-        """<a title='try href="../about.crv" here' href="../about.crv">x</a>\n```\n"""
-    )
-    content = _render(tmp_path, source, settings="      raw_html: true\n").content
-    assert """<a title='try href="../about.crv" here' href="../../about/">x</a>""" in content
+@pytest.mark.parametrize(
+    "tag",
+    [
+        """<a title='try href="../about.crv" here' href="../about.crv">""",
+        """<a title='<img src="logo.png">' href='../about.crv'>""",
+        '<A href="../about.crv">',
+    ],
+)
+def test_raw_html_in_another_notation_is_never_changed(tmp_path, tag):
+    source = f"[a](../about.crv)\n\n```=html\n{tag}x</a>\n```\n"
+    assert tag in _render(tmp_path, source, settings="      raw_html: true\n").content
+
+
+def test_only_the_attribute_of_the_element_is_rewritten(tmp_path):
+    source = '[a](../about.crv){src="../about.crv" title="href=\\"x\\""}\n'
+    content = _render(tmp_path, source).content
+    assert 'href="../../about/"' in content
+    assert 'src="../about.crv"' in content
+    assert 'title="href=&quot;x&quot;"' in content
 
 
 def test_a_link_to_a_name_with_reserved_characters_is_quoted(tmp_path):
