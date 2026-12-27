@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import subprocess
 import sys
 
@@ -140,20 +141,46 @@ def test_an_included_link_resolves_from_the_page(tmp_path):
     assert '<a href="../../about/">A</a>' in page.content
 
 
-@pytest.mark.parametrize("command", [["build"], ["build", "--strict"]])
-def test_a_missing_target_is_reported_without_failing_a_strict_build(tmp_path, command):
+def test_a_missing_target_is_reported_as_on_a_markdown_page(tmp_path, caplog):
+    with caplog.at_level(logging.WARNING):
+        page = _render(tmp_path, "[x](gone.crv)\n")
+    assert 'href="gone.crv"' in page.content
+    messages = [r.getMessage() for r in caplog.records]
+    assert len(messages) == 1
+    assert "Doc file 'guide/intro.crv' contains a link 'gone.crv'" in messages[0]
+
+
+@pytest.mark.skipif(not hasattr(Page, "validate_anchor_links"), reason="needs MkDocs 1.6")
+def test_a_missing_anchor_is_reported_by_a_build(tmp_path):
     docs = tmp_path / "docs"
     docs.mkdir()
-    (docs / "index.crv").write_text("[x](gone.crv) [y](#gone)\n", encoding="utf-8")
+    (docs / "index.crv").write_text(
+        "[a](about.crv#Nope) [b](about.crv#Real) [c](#gone)\n", encoding="utf-8"
+    )
+    (docs / "about.crv").write_text("= Real\n", encoding="utf-8")
     (tmp_path / "mkdocs.yml").write_text(
-        "site_name: t\nplugins: [carve]\nvalidation: {links: {not_found: warn, anchors: warn}}\n",
-        encoding="utf-8",
+        "site_name: t\nplugins: [carve]\nvalidation: {anchors: warn}\n", encoding="utf-8"
     )
     result = subprocess.run(
-        [sys.executable, "-m", "mkdocs", *command], capture_output=True, text=True, cwd=tmp_path
+        [sys.executable, "-m", "mkdocs", "build"], capture_output=True, text=True, cwd=tmp_path
     )
     assert result.returncode == 0, result.stderr
-    assert "INFO    -  Doc file 'index.crv' contains a link 'gone.crv'" in result.stderr
+    assert "does not contain an anchor '#Nope'" in result.stderr
+    assert "contains a link '#gone', but there is no such anchor on this page" in result.stderr
+    assert "#Real" not in result.stderr
+
+
+@pytest.mark.parametrize("level,code", [("warn", 1), ("info", 0)])
+def test_a_strict_build_follows_the_validation_settings(tmp_path, level, code):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.crv").write_text("[x](gone.crv)\n", encoding="utf-8")
+    (tmp_path / "mkdocs.yml").write_text(
+        f"site_name: t\nplugins: [carve]\nvalidation: {{links: {{not_found: {level}}}}}\n",
+        encoding="utf-8",
+    )
+    command = [sys.executable, "-m", "mkdocs", "build", "--strict"]
+    assert subprocess.run(command, capture_output=True, cwd=tmp_path).returncode == code
 
 
 def test_absolute_links_can_be_relative_to_the_docs(tmp_path):
