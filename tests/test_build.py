@@ -11,7 +11,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 
 import pytest
 
@@ -19,37 +18,30 @@ HERE = os.path.dirname(__file__)
 EXAMPLE = os.path.normpath(os.path.join(HERE, "..", "example"))
 
 
-def _build(use_directory_urls):
-    """Build the example site into a temp dir; return the site path."""
-    site_dir = tempfile.mkdtemp(prefix="carve-build-")
-    cfg = os.path.join(EXAMPLE, "mkdocs.yml")
-    extra = []
+def _build(work_dir, use_directory_urls):
+    """Build a copy of the example site under ``work_dir``; return the site path."""
+    example = work_dir / "example"
+    shutil.copytree(EXAMPLE, example)
+    config = example / "mkdocs.yml"
     if not use_directory_urls:
-        # Append an override config file so the source example stays clean.
-        tmp_cfg = os.path.join(EXAMPLE, "_test_flat.yml")
-        with open(cfg, encoding="utf-8") as src, open(tmp_cfg, "w", encoding="utf-8") as dst:
-            dst.write(src.read())
-            dst.write("\nuse_directory_urls: false\n")
-        cfg = tmp_cfg
-    try:
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "mkdocs",
-                "build",
-                "--strict",
-                "-f",
-                cfg,
-                "--site-dir",
-                site_dir,
-            ],
-            capture_output=True,
-            text=True,
-        )
-    finally:
-        if not use_directory_urls and os.path.exists(cfg):
-            os.remove(cfg)
+        with config.open("a", encoding="utf-8") as handle:
+            handle.write("\nuse_directory_urls: false\n")
+    site_dir = str(work_dir / "site")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mkdocs",
+            "build",
+            "--strict",
+            "-f",
+            str(config),
+            "--site-dir",
+            site_dir,
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert result.returncode == 0, f"mkdocs build failed:\n{result.stderr}"
     return site_dir
 
@@ -60,17 +52,13 @@ def _read(site_dir, rel):
 
 
 @pytest.fixture(scope="module")
-def site_dir_dirurls():
-    d = _build(use_directory_urls=True)
-    yield d
-    shutil.rmtree(d, ignore_errors=True)
+def site_dir_dirurls(tmp_path_factory):
+    return _build(tmp_path_factory.mktemp("build"), use_directory_urls=True)
 
 
 @pytest.fixture(scope="module")
-def site_dir_flat():
-    d = _build(use_directory_urls=False)
-    yield d
-    shutil.rmtree(d, ignore_errors=True)
+def site_dir_flat(tmp_path_factory):
+    return _build(tmp_path_factory.mktemp("build"), use_directory_urls=False)
 
 
 def test_directory_urls_pages_exist(site_dir_dirurls):

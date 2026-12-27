@@ -7,7 +7,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from types import SimpleNamespace
 
 import pytest
@@ -31,7 +30,7 @@ def _plugin(**options):
     plugin = CarvePlugin()
     errors, warnings = plugin.load_config(options)
     assert not errors and not warnings, (errors, warnings)
-    plugin.on_config({"docs_dir": tempfile.mkdtemp(prefix="carve-lint-")})
+    plugin.on_config({"docs_dir": os.getcwd()})
     return plugin
 
 

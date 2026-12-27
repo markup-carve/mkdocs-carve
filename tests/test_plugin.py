@@ -9,7 +9,6 @@ running a full `mkdocs build`. A separate end-to-end build is covered by
 from __future__ import annotations
 
 import os
-import tempfile
 from importlib.metadata import version as metadata_version
 from types import SimpleNamespace
 
@@ -43,10 +42,11 @@ def _run_on_files(files_list, use_directory_urls, site_dir, plugin=None):
 
 
 @pytest.fixture()
-def dirs():
-    docs = tempfile.mkdtemp(prefix="carve-docs-")
-    site = tempfile.mkdtemp(prefix="carve-site-")
-    yield docs, site
+def dirs(tmp_path):
+    docs, site = tmp_path / "docs", tmp_path / "site"
+    docs.mkdir()
+    site.mkdir()
+    return str(docs), str(site)
 
 
 # --- 1. Carve files become documentation pages -----------------------------
