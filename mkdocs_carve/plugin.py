@@ -62,7 +62,7 @@ import carve
 from markdown.util import parseBoolValue
 from mkdocs.config import config_options
 from mkdocs.config.base import ValidationError
-from mkdocs.exceptions import PluginError
+from mkdocs.exceptions import ConfigurationError, PluginError
 from mkdocs.plugins import BasePlugin, CombinedEvent, event_priority, get_plugin_logger
 from mkdocs.structure.files import set_exclusions
 from mkdocs.structure.pages import Page
@@ -120,6 +120,42 @@ REMOVED_HEADING_SHIFT = (
     "heading-level-shift",
     "heading_level_shift",
     "carve.headingLevelShift",
+)
+
+#: The parser's own finding codes (the ``parse`` channel of the engine's catalog).
+#: carve-lang 0.2.4 refuses them in ``rules``, so ``off`` is applied here.
+PARSE_FINDINGS = frozenset(
+    {
+        "delimited-table-malformed",
+        "duplicate-abbreviation-definition",
+        "duplicate-footnote-definition",
+        "duplicate-id",
+        "duplicate-link-reference-definition",
+        "duplicate-snippet",
+        "fence-opener-fallback",
+        "fence-title-syntax",
+        "include-budget",
+        "include-cols-duplicate",
+        "include-cols-invalid",
+        "include-cycle",
+        "include-depth",
+        "include-heading-clamp",
+        "include-lines-out-of-range",
+        "include-no-resolver",
+        "include-non-text",
+        "include-not-found",
+        "include-option-invalid",
+        "include-outside-root",
+        "include-region-invalid",
+        "include-rows-out-of-range",
+        "include-section",
+        "include-selection-conflict",
+        "include-unreadable",
+        "unclosed-code-fence",
+        "unclosed-comment-fence",
+        "unclosed-container-fence",
+        "unclosed-frontmatter",
+    }
 )
 
 #: Standard extensions without a standard renderer in the engine.
@@ -311,13 +347,13 @@ def split_extensions(
             names.append(entry)
             continue
         if not isinstance(entry, dict) or len(entry) != 1:
-            raise ValidationError(
+            raise SettingError(
                 f"extensions: {entry!r}: an entry is a name, or a mapping of "
                 "one name to its options"
             )
         ((name, value),) = entry.items()
         if not isinstance(name, str) or not isinstance(value, (dict, type(None))):
-            raise ValidationError(f"extensions: {name!r}: options must be a mapping")
+            raise SettingError(f"extensions: {name!r}: options must be a mapping")
         names.append(name)
         if value:
             options[name] = dict(value)
@@ -453,8 +489,17 @@ def _drop_conflicting_pages(files: Any, config: Any, preview: bool = False) -> N
                 )
 
 
+class SettingError(ValidationError, ConfigurationError):
+    """A setting refused after MkDocs' own validation, shown without a traceback."""
+
+
+def _engine_rules(rules: Dict[str, str]) -> Dict[str, str]:
+    """The entries of ``rules`` that the engine's ``rules`` option takes."""
+    return {name: state for name, state in rules.items() if name not in PARSE_FINDINGS}
+
+
 class LintRules(config_options.BaseConfigOption):
-    """The ``lint_rules`` setting, read into the engine's ``rules`` map.
+    """The ``lint_rules`` setting: rule ids mapped to ``on`` or ``off``.
 
     YAML 1.1 reads a bare ``on`` or ``off`` as a boolean, so both spellings
     are accepted. A probe lint turns an unknown rule id into a configuration
@@ -478,9 +523,12 @@ class LintRules(config_options.BaseConfigOption):
                 raise ValidationError(f"{name!r}: {state!r}: expected a rule id set to on or off")
             rules[name] = state
         try:
-            carve.lint("", {"rules": rules})
+            carve.lint("", {"rules": _engine_rules(rules)})
         except ValueError as error:
-            raise ValidationError(str(error).removeprefix("option rules: ")) from error
+            message = str(error).removeprefix("option rules: ")
+            # The wording of carve-lang 0.2.4, which means the same.
+            message = re.sub("^invalid rule ", "unknown rule ", message)
+            raise ValidationError(message) from error
         return rules
 
 
@@ -497,7 +545,7 @@ class CarvePlugin(BasePlugin):
         # Off by default: an existing `--strict` build would start failing on
         # warnings it never saw before.
         ("lint", config_options.Type(bool, default=False)),
-        # The engine's `rules` map: a rule id to `on` or `off`, or a list of
+        # A map of a rule id to `on` or `off`, or a list of
         # ids to turn on. Style rules are opt-in since carve-lang 0.2.3.
         ("lint_rules", LintRules()),
         # Off by default: a bundled table would decide for the site what
@@ -548,7 +596,7 @@ class CarvePlugin(BasePlugin):
         shift = self.config["heading_shift"]
         # `Choice` compares with `==`, so `true` and `1.0` pass as 1.
         if type(shift) is not int:
-            raise ValidationError(f"heading_shift: {shift!r}: expected a number from 0 to 5")
+            raise SettingError(f"heading_shift: {shift!r}: expected a number from 0 to 5")
         extra = self._read_symbols(self.config.get("symbols"), config)
         index, options = self._site_emoji_index(config)
         try:
@@ -556,7 +604,7 @@ class CarvePlugin(BasePlugin):
                 self.config["emoji"], extra, index, options, self._keeps_selectors(config)
             )
         except symbols_module.SymbolError as error:
-            raise ValidationError(str(error)) from error
+            raise SettingError(str(error)) from error
         self._include_root = self._resolve_include_root(config)
         self._extension_settings = self._resolve_extensions()
         return config
@@ -575,7 +623,7 @@ class CarvePlugin(BasePlugin):
         try:
             convert_carve("", extensions=names, extension_options=options)
         except (TypeError, ValueError) as error:
-            raise ValidationError(f"extensions: {_user_spelling(str(error), options)}") from error
+            raise SettingError(f"extensions: {_user_spelling(str(error), options)}") from error
         return names, options
 
     def _split_extensions(
@@ -600,7 +648,7 @@ class CarvePlugin(BasePlugin):
         try:
             carve.render("", {"includes": {"root": root}})
         except ValueError as error:
-            raise ValidationError(f"include_root: {error}") from error
+            raise SettingError(f"include_root: {error}") from error
         return root
 
     @staticmethod
@@ -662,9 +710,9 @@ class CarvePlugin(BasePlugin):
                 with open(path, encoding="utf-8") as handle:
                     data = json.load(handle)
             except OSError as error:
-                raise ValidationError(f"symbols: {raw}: {error}") from error
+                raise SettingError(f"symbols: {raw}: {error}") from error
             except json.JSONDecodeError as error:
-                raise ValidationError(f"symbols: {raw}: {error}") from error
+                raise SettingError(f"symbols: {raw}: {error}") from error
         else:
             data = raw
 
@@ -672,7 +720,7 @@ class CarvePlugin(BasePlugin):
             isinstance(k, str) and isinstance(v, str) for k, v in data.items()
         ):
             where = f"symbols: {raw}" if isinstance(raw, str) else "symbols"
-            raise ValidationError(f"{where}: must map a name to a string")
+            raise SettingError(f"{where}: must map a name to a string")
         return dict(data)
 
     def _promote_carve_files(self, files, *, config):
@@ -803,17 +851,18 @@ class CarvePlugin(BasePlugin):
         if resolved:
             options["extensions"] = resolved
         rules = self.config["lint_rules"] or {}
-        if rules:
-            options["rules"] = rules
+        if engine_rules := _engine_rules(rules):
+            options["rules"] = engine_rules
         if source_path is not None:
             source_path = source_path.replace(os.sep, "/")
             options["includes"] = {"root": self._include_root, "file": source_path}
         sources: Dict[str, SourceIndex] = {}
-        for warning in carve.lint(source, options)["diagnostics"]:
+        result = carve.lint(source, options)
+        for warning in result["diagnostics"]:
             origin = warning.get("file")
             if source_path is not None and warning["code"].startswith("include-"):
                 continue
-            # The engine accepts parse-channel ids in `rules` but still emits them.
+            # `rules` turns off lint findings only; the engine still emits the parser's.
             if rules.get(warning["code"]) == "off":
                 continue
             included = origin if origin != source_path else None
@@ -836,6 +885,11 @@ class CarvePlugin(BasePlugin):
             log.warning(
                 "%s:%d:%d: %s: %s", src_uri, line, column, warning["code"], warning["message"]
             )
+
+        # Only include findings are capped, and with includes on `_report` counts those.
+        suppressed = result.get("suppressedDiagnostics", 0)
+        if suppressed and source_path is None and rules.get("include-no-resolver") != "off":
+            log.warning("%s: %d further include warnings suppressed", src_uri, suppressed)
 
     def _included_bytes(self, origin: str) -> bytes:
         with open(os.path.join(self._include_root or "", origin), "rb") as handle:

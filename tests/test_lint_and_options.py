@@ -12,7 +12,9 @@ from types import SimpleNamespace
 import pytest
 from mkdocs.config.base import ValidationError
 
+from mkdocs_carve import plugin as plugin_module
 from mkdocs_carve.plugin import (
+    PARSE_FINDINGS,
     CarvePlugin,
     convert_carve_with_includes,
     split_extensions,
@@ -178,6 +180,31 @@ def test_an_unknown_extension_name_is_refused_before_any_page():
     plugin.load_config({"extensions": ["no_such_extension"]})
     with pytest.raises(ValidationError, match="no_such_extension"):
         plugin.on_config({"docs_dir": os.getcwd()})
+
+
+@pytest.mark.parametrize(
+    "setting,message",
+    [
+        ("extensions: [no_such_extension]", "no_such_extension"),
+        ("extensions: [heading-level-shift]", "heading_shift: 1"),
+        ("extensions: [{a: 1}]", "options must be a mapping"),
+        ("symbols: gone.json", "gone.json"),
+        ("{includes: true, include_root: relative}", "include_root"),
+    ],
+)
+def test_a_refused_setting_ends_the_build_without_a_traceback(tmp_path, setting, message):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "index.crv").write_text("x\n", encoding="utf-8")
+    config = setting if setting.startswith("{") else f"{{{setting}}}"
+    (tmp_path / "mkdocs.yml").write_text(
+        f"site_name: t\nplugins:\n  - carve: {config}\n", encoding="utf-8"
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "mkdocs", "build"], capture_output=True, text=True, cwd=tmp_path
+    )
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert "Traceback" not in result.stderr
 
 
 def test_options_reach_the_engine_on_the_include_path(tmp_path):
@@ -418,6 +445,41 @@ def test_lint_rules_off_silences_a_parse_channel_finding(caplog):
     caplog.clear()
     rules = {"include-no-resolver": "off"}
     assert not _warnings(caplog, _plugin(lint=True, lint_rules=rules), source)
+
+
+def test_lint_rules_takes_every_parser_finding():
+    # carve-lang 0.2.4 refuses these ids in its own `rules` option.
+    assert not _lint_rules_errors(dict.fromkeys(PARSE_FINDINGS, "off"))
+    assert not _lint_rules_errors(sorted(PARSE_FINDINGS))
+
+
+@pytest.mark.parametrize(
+    "rule,source",
+    [
+        ("duplicate-id", "{#a}\nx\n\n{#a}\ny\n"),
+        ("unclosed-code-fence", "```\nx\n"),
+        ("duplicate-footnote-definition", "a[^a]\n\n[^a]: x\n\n[^a]: y\n"),
+    ],
+)
+def test_lint_rules_mixes_parser_findings_with_lint_rules(caplog, rule, source):
+    source = f"{OPT_IN_SHAPE}\n{source}"
+    rules = {OPT_IN_RULE: "on"}
+    assert any(f": {rule}: " in m for m in _warnings(caplog, _plugin(lint=True), source))
+    caplog.clear()
+    messages = _warnings(caplog, _plugin(lint=True, lint_rules={**rules, rule: "off"}), source)
+    assert any(f": {OPT_IN_RULE}: " in m for m in messages)
+    assert not any(f": {rule}: " in m for m in messages), messages
+
+
+@pytest.mark.parametrize("rules,reported", [({}, True), ({"include-no-resolver": "off"}, False)])
+def test_dropped_lint_findings_are_counted(caplog, monkeypatch, rules, reported):
+    plugin = _plugin(lint=True, lint_rules=rules)
+    # The shape carve-lang 0.2.4 returns; older ones leave the count out.
+    monkeypatch.setattr(
+        plugin_module.carve, "lint", lambda *_: {"diagnostics": [], "suppressedDiagnostics": 50}
+    )
+    messages = _warnings(caplog, plugin, "x\n")
+    assert any("page.crv: 50 further include warnings suppressed" in m for m in messages) == reported
 
 
 def _render_with_includes(tmp_path, caplog, **options):
