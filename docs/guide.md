@@ -197,8 +197,9 @@ are on by default; set them to `off` to match.
 not the linter runs. Examples are `include-no-resolver`, `duplicate-id`,
 `unclosed-code-fence` and the include warnings described under
 [Includes](#includes). These findings are on by default. Past 100 include
-warnings on a page, one line gives the number of further ones. With `includes`
-on, that line names no rule and is still reported.
+warnings on a page, one line gives the number of further ones; with `includes`
+off, this needs carve-lang 0.2.4 or later. With `includes` on, that line names no
+rule and is still reported.
 
 The setting only takes effect with `lint: true`. A bare `on` or `off` in
 `mkdocs.yml` reads as a YAML boolean, and the plugin accepts it as either. An
