@@ -8,6 +8,34 @@ own.
 
 ## Unreleased
 
+## 0.2.4 - 2026-12-31
+
+Carve pages keep the engine's HTML unchanged, and their links, images, titles and table of contents work as on Markdown pages.
+
+### Breaking
+
+- Broken links on Carve pages now follow the site's `validation` settings, so a `--strict` build can fail on a link that was broken without a message before. Fix the link, or lower `validation` in `mkdocs.yml` (#80).
+- Two pages that would be written to the same file, such as `topic.md` and `topic.crv`, stop the build. Rename one, or leave it out with `exclude_docs`. A `README` next to an `index` is left out with a warning, which fails a `--strict` build (#81, #84).
+- Page metadata needs `---` lines around it. A bare `title: X` line at the top of a Carve page is text now (#78).
+
+### Fixes
+
+- Links to other source files and images next to a page point at the built files, with and without directory URLs (#79).
+- Markdown no longer runs over the converted page: a first line such as `Note: keep me`, tabs, fences inside code blocks and image text stay as written (#78).
+- `lint_rules` keeps accepting parser findings such as `include-no-resolver` with carve-lang 0.2.4, which refuses them in its own `rules` option (#85).
+- A refused `extensions`, `symbols`, `emoji`, `include_root` or `heading_shift` setting ends the build with its message instead of a Python traceback (#85).
+- Lint positions inside included files are right behind a byte order mark and with Windows line endings, and pages with thousands of findings lint much faster (#76).
+- The count of further include warnings covers include warnings only, and lint reports it with includes off as well (from carve-lang 0.2.4) (#76, #85).
+- A `#` in a file name no longer cuts off the page URL, and a `--dirty` build with includes picks up changed fragments (#75).
+- Emoji from a configured index such as gemoji keep their joiners, so `:rainbow_flag:` is one character (#77).
+- The package requires MkDocs 1.6. A site with a Carve page never built on 1.5 (#82).
+
+### Improvements
+
+- With carve-lang 0.2.4, `lint` reports a Markdown `|---|` line in a table, which fails a `--strict` build. Mark the header cells with `|=` and delete the line (#86).
+- The page title and the theme's table of contents come from the Carve headings, and `toc_depth` applies (#78).
+- `mkdocs serve` warns when a draft shares its output file with another page (#84).
+
 ## 0.2.3 - 2026-12-19
 
 MkDocs sites can now build with carve-lang 0.2.3, and a new `lint_rules` setting turns single lint rules on or off.
