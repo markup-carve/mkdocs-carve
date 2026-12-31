@@ -14,9 +14,11 @@ Carve pages keep the engine's HTML unchanged, and their links, images, titles an
 
 ### Breaking
 
-- Broken links on Carve pages now follow the site's `validation` settings, so a `--strict` build can fail on a link that was broken without a message before. Fix the link, or lower `validation` in `mkdocs.yml` (#80).
+- Links and images on Carve pages are paths between source files now, as on Markdown pages. In `docs/about.crv` write `img/logo.png`; the built path `../img/logo.png`, which worked before, is reported as not found (#79, #80).
+- Links that are not found follow the site's `validation` settings, so a `--strict` build can fail on them. Fix the link, or lower `validation` in `mkdocs.yml` (#80).
 - Two pages that would be written to the same file, such as `topic.md` and `topic.crv`, stop the build. Rename one, or leave it out with `exclude_docs`. A `README` next to an `index` is left out with a warning, which fails a `--strict` build (#81, #84).
 - Page metadata needs `---` lines around it. A bare `title: X` line at the top of a Carve page is text now (#78).
+- Markdown that another plugin or a hook adds to a Carve page after the conversion is no longer rendered. Add HTML there instead (#78).
 
 ### Fixes
 
