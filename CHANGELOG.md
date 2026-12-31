@@ -8,7 +8,7 @@ own.
 
 ## Unreleased
 
-## 0.2.4 - 2026-12-30
+## 0.2.4 - 2026-12-31
 
 Carve pages keep the engine's HTML unchanged, and their links, images, titles and table of contents work as on Markdown pages.
 
@@ -32,6 +32,7 @@ Carve pages keep the engine's HTML unchanged, and their links, images, titles an
 
 ### Improvements
 
+- With carve-lang 0.2.4, `lint` reports a Markdown `|---|` line in a table, which fails a `--strict` build. Mark the header cells with `|=` and delete the line (#86).
 - The page title and the theme's table of contents come from the Carve headings, and `toc_depth` applies (#78).
 - `mkdocs serve` warns when a draft shares its output file with another page (#84).
 
